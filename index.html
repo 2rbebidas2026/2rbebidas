@@ -2946,6 +2946,15 @@
                 return;
             }
             const ready = (data || []).filter(o => o.status === 'PRONTO_ENTREGA');
+            // Recuperação de código: ADMIN/GERENTE/CAIXA veem o código dos
+            // pedidos prontos para entregar mesmo se o cliente perdeu o papel.
+            const canSeeCode = ['ADMIN','GERENTE','CAIXA'].includes(state.currentUser?.role);
+            if (canSeeCode && ready.length) {
+                const { data: codes } = await supabaseClient.from('orders')
+                    .select('id, pickup_code').in('id', ready.map(o => o.id));
+                const codeMap = Object.fromEntries((codes || []).map(c => [c.id, c.pickup_code]));
+                ready.forEach(o => { o.pickup_code = codeMap[o.id] || null; });
+            }
             state.entrega.readyOrders = ready;
             if (countEl) countEl.textContent = ready.length;
             if (!listEl) return;
@@ -2961,9 +2970,21 @@
                         <span class="font-bold text-slate-800">${escapeHtml(o.customer_name)}</span>
                         <div class="text-[10px] text-slate-500">Liberado em: ${escapeHtml(fmtDateTimeBR(o.sep_finished_at || o.created_at))}</div>
                     </div>
-                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-black text-[10px] uppercase">Pronto p/ retirada</span>
+                    <div class="flex items-center gap-1.5">
+                        ${o.pickup_code ? `<span class="px-2.5 py-1 rounded-lg bg-brand-yellow text-black font-mono font-black text-xs tracking-widest">${escapeHtml(o.pickup_code)}</span>
+                        <button onclick="deliverReadyOrder('${escapeHtml(o.pickup_code)}', '${escapeHtml(o.order_code)}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs">Entregar</button>` : ''}
+                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-black text-[10px] uppercase">Pronto p/ retirada</span>
+                    </div>
                 </div>
             `).join('');
+        }
+
+        function deliverReadyOrder(code, orderCode) {
+            if (!confirm(`Confirmar a entrega do pedido ${orderCode} sem o código do cliente? Confira a identidade dele antes.`)) return;
+            state.entrega.codeInput = code;
+            const input = document.getElementById('entrega-code-input');
+            if (input) input.value = code;
+            confirmEntregaByCode();
         }
 
         async function confirmEntregaByCode() {
