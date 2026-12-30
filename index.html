@@ -177,8 +177,9 @@
                     <label class="block text-xs font-black uppercase text-slate-600 mb-1.5">Senha</label>
                     <div class="relative">
                         <i class="fa-solid fa-key absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                        <input id="client-login-password" type="password" autocomplete="current-password" placeholder="••••••••" class="w-full pl-10 pr-4 py-3.5 rounded-2xl border border-slate-300 text-sm font-semibold bg-slate-50 focus:outline-none focus:ring-2 focus:ring-brand-yellow" onkeydown="if(event.key==='Enter') handleClientLogin()">
+                        <input id="client-login-password" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="••••••" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" class="w-full pl-10 pr-4 py-3.5 rounded-2xl border border-slate-300 text-sm font-semibold bg-slate-50 focus:outline-none focus:ring-2 focus:ring-brand-yellow tracking-[0.2em]" onkeydown="if(event.key==='Enter') handleClientLogin()">
                     </div>
+                    <p class="text-[11px] font-semibold text-slate-500 mt-1">Sua senha tem 6 números</p>
                 </div>
                 <p id="client-login-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
                 <button id="client-login-submit-btn" onclick="handleClientLogin()" class="w-full py-4 rounded-2xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-base shadow-md transition">
@@ -309,11 +310,11 @@
                 <p class="text-xs text-brand-yellow font-bold uppercase tracking-wider mt-1">Primeiro Acesso — 2R BEBIDAS</p>
             </div>
             <div class="p-6 space-y-4">
-                <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                <p id="mcp-subtitle-info" class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-xl p-3">
                     Por segurança, você precisa definir uma <strong>nova senha pessoal</strong> antes de acessar o sistema.
                 </p>
                 <div>
-                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Nova Senha (mínimo 8 caracteres)</label>
+                    <label id="mcp-new-password-label" class="block text-xs font-bold uppercase text-slate-500 mb-1">Nova Senha (mínimo 8 caracteres)</label>
                     <input id="mcp-new-password" type="password" autocomplete="new-password" placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow">
                 </div>
                 <div>
@@ -728,17 +729,32 @@
 
         async function handleClientLogin() {
             const email = (document.getElementById('client-login-email')?.value || '').trim();
-            const password = document.getElementById('client-login-password')?.value || '';
+            const password = (document.getElementById('client-login-password')?.value || '').trim();
+            const errEl = document.getElementById('client-login-error');
+            if (errEl) errEl.classList.add('hidden');
+            if (!/^\d{6}$/.test(password)) {
+                if (errEl) {
+                    errEl.textContent = 'A senha do cliente deve conter exatamente 6 números.';
+                    errEl.classList.remove('hidden');
+                }
+                return;
+            }
             await signInWithSupabase(email, password, 'client-login-error', 'client-login-submit-btn', 'Entrar e Fazer Pedido');
         }
 
         async function handleMandatoryPasswordChange() {
-            const p1 = document.getElementById('mcp-new-password')?.value || '';
-            const p2 = document.getElementById('mcp-confirm-password')?.value || '';
+            const p1 = (document.getElementById('mcp-new-password')?.value || '').trim();
+            const p2 = (document.getElementById('mcp-confirm-password')?.value || '').trim();
             const errEl = document.getElementById('mcp-error');
             const btn = document.getElementById('mcp-submit-btn');
+            const isClient = state.currentRole === 'REVENDEDOR';
             if (errEl) errEl.classList.add('hidden');
-            if (p1.length < 8) {
+            if (isClient) {
+                if (!/^\d{6}$/.test(p1)) {
+                    if (errEl) { errEl.textContent = 'A nova senha do cliente deve conter exatamente 6 números.'; errEl.classList.remove('hidden'); }
+                    return;
+                }
+            } else if (p1.length < 8) {
                 if (errEl) { errEl.textContent = 'A nova senha deve ter no mínimo 8 caracteres.'; errEl.classList.remove('hidden'); }
                 return;
             }
@@ -794,6 +810,30 @@
 
             // 2. Troca de senha obrigatória no primeiro acesso
             if (state.currentUser.must_change_password) {
+                const isClient = state.currentRole === 'REVENDEDOR';
+                const labelEl = document.getElementById('mcp-new-password-label');
+                const p1El = document.getElementById('mcp-new-password');
+                const p2El = document.getElementById('mcp-confirm-password');
+                if (labelEl) {
+                    labelEl.textContent = isClient ? 'Nova Senha (exatamente 6 números)' : 'Nova Senha (mínimo 8 caracteres)';
+                }
+                if (p1El && p2El) {
+                    if (isClient) {
+                        p1El.setAttribute('inputmode', 'numeric');
+                        p1El.setAttribute('maxlength', '6');
+                        p1El.setAttribute('placeholder', '••••••');
+                        p2El.setAttribute('inputmode', 'numeric');
+                        p2El.setAttribute('maxlength', '6');
+                        p2El.setAttribute('placeholder', '••••••');
+                    } else {
+                        p1El.removeAttribute('inputmode');
+                        p1El.removeAttribute('maxlength');
+                        p1El.setAttribute('placeholder', '••••••••');
+                        p2El.removeAttribute('inputmode');
+                        p2El.removeAttribute('maxlength');
+                        p2El.setAttribute('placeholder', '••••••••');
+                    }
+                }
                 loginScr?.classList.add('hidden');
                 clientLoginScr?.classList.add('hidden');
                 clientLoginScr?.classList.remove('flex');
@@ -1101,19 +1141,19 @@
                     <div>
                         <label class="font-bold uppercase text-slate-500">Cargo *</label>
                         <select id="nu-role" onchange="toggleNewUserFields()" class="w-full px-3 py-2 rounded-xl border text-sm font-bold">
-                            <option value="VENDEDOR">VENDEDOR</option>
-                            <option value="CAIXA">CAIXA</option>
-                            <option value="SEPARADOR">SEPARADOR</option>
-                            <option value="REVENDEDOR">REVENDEDOR</option>
-                            ${state.currentRole === 'ADMIN' ? '<option value="GERENTE">GERENTE</option><option value="ADMIN">ADMIN</option>' : ''}
-                        </select>
-                    </div>
-                    <div id="nu-customer-wrap" class="hidden">
-                        <label class="font-bold uppercase text-slate-500">Cliente vinculado *</label>
-                        <select id="nu-customer" class="w-full px-3 py-2 rounded-xl border text-sm">
-                            <option value="">Selecione um cliente ativo sem login...</option>
-                            ${availCustomers.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
-                        </select>
+                    <div id="nu-customer-wrap" class="hidden space-y-2.5">
+                        <div>
+                            <label class="font-bold uppercase text-slate-500">Cliente vinculado *</label>
+                            <select id="nu-customer" class="w-full px-3 py-2 rounded-xl border text-sm">
+                                <option value="">Selecione um cliente ativo sem login...</option>
+                                ${availCustomers.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="font-bold uppercase text-slate-500">Senha do cliente (6 dígitos) *</label>
+                            <input id="nu-client-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Ex.: 123456" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" class="w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold tracking-[0.2em]">
+                            <p class="text-[10px] text-slate-500 mt-0.5">Somente números, exatamente 6 dígitos (teclado numérico no celular).</p>
+                        </div>
                     </div>
                     <p id="nu-err" class="text-red-600 bg-red-50 border border-red-200 p-2 rounded-xl font-bold hidden"></p>
                 </div>
@@ -1130,6 +1170,7 @@
             const email = (document.getElementById('nu-email')?.value || '').trim();
             const role = document.getElementById('nu-role')?.value;
             const customer_id = role === 'REVENDEDOR' ? (document.getElementById('nu-customer')?.value || null) : null;
+            const clientPin = role === 'REVENDEDOR' ? (document.getElementById('nu-client-pin')?.value || '').trim() : null;
             const errEl = document.getElementById('nu-err');
             const btn = document.getElementById('nu-save-btn');
             if (errEl) errEl.classList.add('hidden');
@@ -1141,21 +1182,30 @@
                 if (errEl) { errEl.textContent = 'Selecione um cliente para o cargo Cliente.'; errEl.classList.remove('hidden'); }
                 return;
             }
+            if (role === 'REVENDEDOR' && !/^\d{6}$/.test(clientPin)) {
+                if (errEl) { errEl.textContent = 'A senha do cliente deve ter exatamente 6 dígitos numéricos.'; errEl.classList.remove('hidden'); }
+                return;
+            }
             if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Criando...'; }
+            const payload = { full_name, email, role, commission_pct: 0, customer_id };
+            if (role === 'REVENDEDOR') {
+                payload.initial_password = clientPin;
+            }
             const { data, error } = await supabaseClient.functions.invoke('create-user-account', {
-                body: { full_name, email, role, commission_pct: 0, customer_id }
+                body: payload
             });
             if (btn) { btn.disabled = false; btn.textContent = 'Criar Conta'; }
             if (error || data?.error) {
                 if (errEl) { errEl.textContent = data?.error || error.message; errEl.classList.remove('hidden'); }
                 return;
             }
-            openModal('Conta Criada — Senha Inicial', `
+            const displayPass = data?.initial_password || clientPin || '';
+            openModal(role === 'REVENDEDOR' ? 'Cliente Criado — Senha de Acesso' : 'Conta Criada — Senha Inicial', `
                 <div class="space-y-2 text-xs">
                     <p>Usuário: <strong>${escapeHtml(full_name)}</strong> (${escapeHtml(data.email)})</p>
                     <p>Cargo: <strong>${escapeHtml(data.role)}</strong></p>
-                    <p class="text-amber-800 font-bold">Copie a senha inicial abaixo (exibida uma única vez):</p>
-                    <div class="p-3 rounded-xl bg-brand-dark text-brand-yellow font-mono font-black text-lg text-center select-all">${escapeHtml(data.initial_password)}</div>
+                    <p class="text-amber-800 font-bold">${role === 'REVENDEDOR' ? 'Entregue esta senha de 6 dígitos ao cliente:' : 'Copie a senha inicial abaixo (exibida uma única vez):'}</p>
+                    <div class="p-3 rounded-xl bg-brand-dark text-brand-yellow font-mono font-black text-lg text-center select-all">${escapeHtml(displayPass)}</div>
                 </div>
             `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-brand-yellow text-black font-black text-sm">Entendi</button>`);
             await loadProfilesFromServer();
