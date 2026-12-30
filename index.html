@@ -571,6 +571,31 @@
             box.innerHTML = productThumbHtml(url, name, 'w-16 h-16 rounded-xl', 'text-lg');
         }
 
+
+        function whatsappNumber(phone) {
+            let digits = String(phone || '').replace(/\D/g, '');
+            if (digits.startsWith('0')) digits = digits.slice(1);
+            if (digits.length === 10 || digits.length === 11) digits = '55' + digits;
+            return (digits.length === 12 || digits.length === 13) && digits.startsWith('55') ? digits : '';
+        }
+
+        function whatsappButton(phone, message, label = 'WhatsApp') {
+            const number = whatsappNumber(phone);
+            if (!number) {
+                return `<button onclick="showToast('Cliente sem telefone válido. Cadastre o WhatsApp dele na tela Clientes.', 'warning')" title="Sem telefone cadastrado" class="px-2.5 py-1 rounded bg-slate-200 text-slate-500 font-bold text-[11px]"><i class="fa-brands fa-whatsapp mr-1"></i>${escapeHtml(label)}</button>`;
+            }
+            const href = `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+            return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Avisar no WhatsApp" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] inline-block"><i class="fa-brands fa-whatsapp mr-1"></i>${escapeHtml(label)}</a>`;
+        }
+
+        function whatsappPendingMessage(customerName, order) {
+            return `Olá, ${customerName}! Aqui é da 2R Bebidas. Seu pedido ${order.order_code}, no valor de ${fmtBRL(order.total)}, está reservado até ${fmtDateTimeBR(order.reservation_expires_at)}. O pagamento é feito no balcão do galpão. Obrigado!`;
+        }
+
+        function whatsappReadyMessage(customerName, order) {
+            return `Olá, ${customerName}! Aqui é da 2R Bebidas. Seu pedido ${order.order_code} já está separado e pronto para retirada.${order.pickup_code ? ` Seu código de retirada é ${order.pickup_code}.` : ''} Obrigado!`;
+        }
+
         function showToast(msg, type = 'success') {
             const box = document.getElementById('toast-container');
             if (!box) return;
@@ -2437,7 +2462,7 @@
 
         async function loadPDVData() {
             const [cRes, pRes, prRes, oRes, sRes] = await Promise.all([
-                supabaseClient.from('customers').select('id, name, price_table, seller_id, active').eq('active', true).order('name'),
+                supabaseClient.from('customers').select('id, name, phone, price_table, seller_id, active').eq('active', true).order('name'),
                 supabaseClient.from('products').select('id, code, name, base_unit, stock_base, reserved_base, image_url, active').eq('active', true).order('name'),
                 supabaseClient.from('product_prices').select('id, product_id, price_table, unit_name, factor, price'),
                 supabaseClient.from('orders').select('id, order_code, subtotal, discount_pct, total, origin, seller_id, notes, reservation_expires_at, created_at, customer_id, status').eq('status', 'AGUARDANDO_PAGAMENTO').order('created_at', { ascending: false }),
@@ -2604,6 +2629,7 @@
             if (count) count.textContent = state.pdv.pendingOrders.length;
             if (!el) return;
             const cMap = Object.fromEntries(state.customers.map(c => [c.id, c.name]));
+            const phoneMap = Object.fromEntries(state.customers.map(c => [c.id, c.phone]));
             const canEditRole = ['VENDEDOR', 'GERENTE', 'ADMIN'].includes(state.currentRole);
             if (state.pdv.pendingOrders.length === 0) {
                 el.innerHTML = `<div class="text-slate-400 text-center py-3">Nenhum pedido aguardando pagamento.</div>`;
@@ -2616,6 +2642,7 @@
                         <div class="text-[10px] text-slate-500">Reserva vence: ${escapeHtml(fmtDateTimeBR(o.reservation_expires_at))}</div>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
+                        ${whatsappButton(phoneMap[o.customer_id], whatsappPendingMessage(cMap[o.customer_id] || 'Cliente', o), 'Avisar')}
                         <button onclick="openOrderDetailsModal('${escapeHtml(o.id)}')" class="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-[11px]">Detalhes</button>
                         ${canEditRole && o.status === 'AGUARDANDO_PAGAMENTO'
                             ? `<button onclick="startEditPDVOrder('${escapeHtml(o.id)}')" class="px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">Editar</button>`
@@ -2855,7 +2882,7 @@
             const [sRes, oRes, cRes] = await Promise.all([
                 supabaseClient.from('cash_shifts').select('id, opened_by, opened_at, opening_amount, status').eq('status', 'ABERTO').order('opened_at', { ascending: false }),
                 supabaseClient.from('orders').select('id, order_code, total, reservation_expires_at, customer_id, status').eq('status', 'AGUARDANDO_PAGAMENTO').order('created_at', { ascending: true }),
-                supabaseClient.from('customers').select('id, name')
+                supabaseClient.from('customers').select('id, name, phone')
             ]);
             const openShifts = sRes.data || [];
             const myShift = openShifts.find(s => s.opened_by === state.currentUser?.id) || openShifts[0] || null;
@@ -2863,6 +2890,7 @@
             state.caixa.pendingOrders = oRes.data || [];
             state.shift.isOpen = Boolean(myShift);
             const cMap = Object.fromEntries((cRes.data || []).map(c => [c.id, c.name]));
+            const phoneMap = Object.fromEntries((cRes.data || []).map(c => [c.id, c.phone]));
 
             const card = document.getElementById('caixa-shift-card');
             if (card) {
@@ -2899,7 +2927,10 @@
                                     <span class="font-mono font-black">${escapeHtml(o.order_code)}</span> • ${escapeHtml(cMap[o.customer_id] || 'Cliente')} • <strong>${fmtBRL(o.total)}</strong>
                                     <div class="text-[10px] ${expired ? 'text-red-700 font-bold' : 'text-slate-500'}">${expired ? 'RESERVA VENCIDA' : 'Reserva vence: ' + escapeHtml(fmtDateTimeBR(o.reservation_expires_at))}</div>
                                 </div>
-                                ${expired ? `<span class="text-[10px] font-black text-red-700">Bloqueado</span>` : `<button onclick="openPayOrderModal('${escapeHtml(o.id)}', '${escapeHtml(o.order_code)}', ${Number(o.total)})" class="px-3 py-1.5 rounded-lg bg-brand-yellow text-black font-black text-[11px]">Receber</button>`}
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    ${whatsappButton(phoneMap[o.customer_id], whatsappPendingMessage(cMap[o.customer_id] || 'Cliente', o), 'Avisar')}
+                                    ${expired ? `<span class="text-[10px] font-black text-red-700">Bloqueado</span>` : `<button onclick="openPayOrderModal('${escapeHtml(o.id)}', '${escapeHtml(o.order_code)}', ${Number(o.total)})" class="px-3 py-1.5 rounded-lg bg-brand-yellow text-black font-black text-[11px]">Receber</button>`}
+                                </div>
                             </div>
                         `;
                     }).join('');
@@ -3309,9 +3340,16 @@
             const canSeeCode = ['ADMIN','GERENTE','CAIXA'].includes(state.currentUser?.role);
             if (canSeeCode && ready.length) {
                 const { data: codes } = await supabaseClient.from('orders')
-                    .select('id, pickup_code').in('id', ready.map(o => o.id));
+                    .select('id, customer_id, pickup_code').in('id', ready.map(o => o.id));
                 const codeMap = Object.fromEntries((codes || []).map(c => [c.id, c.pickup_code]));
-                ready.forEach(o => { o.pickup_code = codeMap[o.id] || null; });
+                const custIdMap = Object.fromEntries((codes || []).map(c => [c.id, c.customer_id]));
+                const custIds = [...new Set((codes || []).map(c => c.customer_id).filter(Boolean))];
+                let phoneMap = {};
+                if (custIds.length) {
+                    const { data: custs } = await supabaseClient.from('customers').select('id, phone').in('id', custIds);
+                    phoneMap = Object.fromEntries((custs || []).map(c => [c.id, c.phone]));
+                }
+                ready.forEach(o => { o.pickup_code = codeMap[o.id] || null; o.customer_phone = phoneMap[custIdMap[o.id]] || null; });
             }
             state.entrega.readyOrders = ready;
             if (countEl) countEl.textContent = ready.length;
@@ -3329,7 +3367,8 @@
                         <div class="text-[10px] text-slate-500">Liberado em: ${escapeHtml(fmtDateTimeBR(o.sep_finished_at || o.created_at))}</div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        ${o.pickup_code ? `<span class="px-2.5 py-1 rounded-lg bg-brand-yellow text-black font-mono font-black text-xs tracking-widest">${escapeHtml(o.pickup_code)}</span>
+                        ${o.pickup_code ? `${whatsappButton(o.customer_phone, whatsappReadyMessage(o.customer_name, o), 'Avisar pronto')}
+                        <span class="px-2.5 py-1 rounded-lg bg-brand-yellow text-black font-mono font-black text-xs tracking-widest">${escapeHtml(o.pickup_code)}</span>
                         <button onclick="deliverReadyOrder('${escapeHtml(o.pickup_code)}', '${escapeHtml(o.order_code)}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs">Entregar</button>` : ''}
                         <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-black text-[10px] uppercase">Pronto p/ retirada</span>
                     </div>
