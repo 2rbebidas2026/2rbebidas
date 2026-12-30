@@ -297,7 +297,7 @@
             { id: 'caixa',      label: 'Caixa & Turno',       icon: 'fa-cash-register' },
             { id: 'separacao',  label: 'Separação',           icon: 'fa-boxes-packing' },
             { id: 'entrega',    label: 'Entrega (Código)',    icon: 'fa-qrcode' },
-            { id: 'clientes',   label: 'Clientes',        icon: 'fa-users' },
+            { id: 'clientes',   label: 'Clientes',            icon: 'fa-users' },
             { id: 'produtos',   label: 'Produtos & Estoque',  icon: 'fa-box-open' },
             { id: 'vendedores', label: 'Usuários & Equipe',   icon: 'fa-user-shield' },
             { id: 'auditoria',  label: 'Auditoria',           icon: 'fa-shield-halved' }
@@ -319,7 +319,21 @@
                 productCategoryFilter: '',
                 customerSearch: '',
                 orders: [],
-                auditLogs: []
+                auditLogs: [],
+                pdv: {
+                    customerSearch: '',
+                    customerId: '',
+                    sellerId: '',
+                    productSearch: '',
+                    categoryFilter: '',
+                    cart: [],
+                    discountPct: 0,
+                    notes: '',
+                    loading: false,
+                    submitting: false,
+                    sellers: [],
+                    pendingOrders: []
+                }
             };
         }
 
@@ -735,10 +749,10 @@
             const main = document.getElementById('main-content');
             main.innerHTML = '';
 
-            if ((state.currentRole === 'ADMIN' || state.currentRole === 'GERENTE') && !['vendedores', 'produtos', 'clientes'].includes(state.currentTab)) {
+            if ((state.currentRole === 'ADMIN' || state.currentRole === 'GERENTE') && !['vendedores', 'produtos', 'clientes', 'pdv'].includes(state.currentTab)) {
                 const banner = document.createElement('div');
                 banner.className = 'mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-2';
-                banner.innerHTML = `<i class="fa-solid fa-circle-info text-amber-600"></i><span><strong>Etapa 2 ativa:</strong> Login, Usuários, <strong>Produtos & Estoque</strong> e <strong>Clientes</strong> já estão ligados ao <strong>Supabase</strong>. Pedidos, Caixa e Separação serão ligados na próxima etapa.</span>`;
+                banner.innerHTML = `<i class="fa-solid fa-circle-info text-amber-600"></i><span><strong>Etapa 3 ativa:</strong> Login, Usuários, <strong>Produtos & Estoque</strong>, <strong>Clientes</strong> e <strong>Tiragem Rápida (PDV)</strong> já estão ligados ao <strong>Supabase</strong>. Caixa e Separação serão ligados na próxima etapa.</span>`;
                 main.appendChild(banner);
             }
 
@@ -747,10 +761,10 @@
 
             const views = {
                 dashboard: renderDashboard,
-                pdv: renderPlaceholderView('Tiragem Rápida (PDV)', 'fa-cart-shopping', 'Nesta etapa os pedidos ainda não estão migrados para o servidor. A criação transacional via create_order (reserva de 4h) será ligada na Etapa 3.'),
-                caixa: renderPlaceholderView('Caixa & Controle de Turno', 'fa-cash-register', 'Somente PIX, DINHEIRO e CARTAO confirmados no balcão (sem fiado/boleto). A integração com as RPCs de caixa será ligada na Etapa 3.'),
-                separacao: renderPlaceholderView('Fila de Separação', 'fa-boxes-packing', 'O Separador lê apenas EM_SEPARACAO e PRONTO_ENTREGA sem preços, descontos ou comissões. Integração via RPC na Etapa 3.'),
-                entrega: renderPlaceholderView('Entrega / Conferência Final', 'fa-qrcode', 'Validação de código de retirada de uso único e baixa definitiva de estoque. Integração via RPC na Etapa 3.'),
+                pdv: renderPDV,
+                caixa: renderPlaceholderView('Caixa & Controle de Turno', 'fa-cash-register', 'Somente PIX, DINHEIRO e CARTAO confirmados no balcão (sem fiado/boleto). A integração com as RPCs de caixa será ligada na Etapa 4.'),
+                separacao: renderPlaceholderView('Fila de Separação', 'fa-boxes-packing', 'O Separador lê apenas EM_SEPARACAO e PRONTO_ENTREGA sem preços, descontos ou comissões. Integração via RPC na Etapa 4.'),
+                entrega: renderPlaceholderView('Entrega / Conferência Final', 'fa-qrcode', 'Validação de código de retirada de uso único e baixa definitiva de estoque. Integração via RPC na Etapa 4.'),
                 clientes: renderClientes,
                 produtos: renderProdutos,
                 vendedores: renderVendedores,
@@ -819,7 +833,7 @@
         }
 
         // =========================================================================
-        // 4. USUÁRIOS & EQUIPE (SUPABASE PROFILES + EDGE FUNCTION)
+        // 4. USUÁRIOS & EQUIPE (SUPABASE AUTH / EDGE FUNCTION)
         // =========================================================================
         function renderVendedores(container) {
             const canCreate = state.currentRole === 'ADMIN' || state.currentRole === 'GERENTE';
@@ -1966,9 +1980,558 @@
         }
 
         // =========================================================================
-        // 7. INICIALIZAÇÃO
+        // 7. TIRAGEM RÁPIDA (PDV) — LIGADA AO SUPABASE (create_order / cancel_unpaid_order)
         // =========================================================================
-        // 5. INICIALIZAÇÃO
+        function fmtDateTimeBR(iso) {
+            if (!iso) return '-';
+            try {
+                return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+            } catch {
+                return String(iso);
+            }
+        }
+
+        function renderPDV(container) {
+            container.innerHTML = `
+                <div class="space-y-6 fade-in">
+                    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                        <!-- Coluna Esquerda: Cliente + Catálogo -->
+                        <div class="xl:col-span-7 space-y-4">
+                            <!-- Seletor de Cliente e Vendedor -->
+                            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="font-black text-sm text-brand-dark"><i class="fa-solid fa-user-check text-brand-yellow mr-1.5"></i>1. Cliente & Vendedor</h3>
+                                    <button onclick="loadPDVDataFromServer()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px]"><i class="fa-solid fa-rotate mr-1"></i>Atualizar</button>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="text-[11px] font-bold uppercase text-slate-500">Buscar Cliente Ativo</label>
+                                        <input id="pdv-cust-search" type="search" value="${escapeHtml(state.pdv.customerSearch)}" placeholder="Digite o nome do bar/mercado..." class="w-full px-3 py-2 rounded-xl border text-xs" oninput="state.pdv.customerSearch=this.value; renderPDVCustomerSelect()">
+                                    </div>
+                                    <div>
+                                        <label class="text-[11px] font-bold uppercase text-slate-500">Cliente do Pedido *</label>
+                                        <select id="pdv-customer-select" class="w-full px-3 py-2 rounded-xl border text-xs font-semibold" onchange="onPDVCustomerChange(this.value)"></select>
+                                    </div>
+                                </div>
+                                <div id="pdv-customer-info" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs"></div>
+                            </div>
+
+                            <!-- Catálogo de Produtos Ativos -->
+                            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="font-black text-sm text-brand-dark"><i class="fa-solid fa-boxes-stacked text-brand-yellow mr-1.5"></i>2. Produtos Ativos</h3>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <input id="pdv-prod-search" type="search" value="${escapeHtml(state.pdv.productSearch)}" placeholder="Buscar nome ou código..." class="px-3 py-1.5 rounded-xl border text-xs w-44" oninput="state.pdv.productSearch=this.value; renderPDVCatalog()">
+                                        <select id="pdv-cat-filter" class="px-3 py-1.5 rounded-xl border text-xs font-semibold" onchange="state.pdv.categoryFilter=this.value; renderPDVCatalog()">
+                                            <option value="">Todas categorias</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div id="pdv-catalog-body" class="space-y-2 max-h-[420px] overflow-y-auto pr-1"></div>
+                            </div>
+                        </div>
+
+                        <!-- Coluna Direita: Sacola e Envio -->
+                        <div class="xl:col-span-5">
+                            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden sticky top-20">
+                                <div class="px-4 py-3 bg-brand-dark text-white flex items-center justify-between">
+                                    <h3 class="font-black text-sm"><i class="fa-solid fa-cart-shopping text-brand-yellow mr-1.5"></i>Sacola do Pedido</h3>
+                                    <span id="pdv-cart-count" class="px-2 py-0.5 rounded-full bg-brand-yellow text-black text-[11px] font-black">0</span>
+                                </div>
+                                <div id="pdv-cart-body" class="p-4 space-y-3"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Lista de Pedidos Aguardando Pagamento -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-5 py-4 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-black text-sm text-brand-dark">Pedidos Aguardando Pagamento (<span id="pdv-pending-count">0</span>)</h3>
+                                <p class="text-[11px] text-slate-500">Reserva válida por 4 horas. Sem fiado: pagamento confirmado apenas no galpão.</p>
+                            </div>
+                            <button onclick="loadPDVPendingOrders()" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs"><i class="fa-solid fa-rotate mr-1"></i>Atualizar Lista</button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-slate-100 text-xs uppercase text-slate-500">
+                                    <tr>
+                                        <th class="px-4 py-3">Pedido / Criado em</th>
+                                        <th class="px-4 py-3">Cliente</th>
+                                        <th class="px-4 py-3">Vendedor</th>
+                                        <th class="px-4 py-3">Itens</th>
+                                        <th class="px-4 py-3 text-right">Total</th>
+                                        <th class="px-4 py-3">Reserva vence em</th>
+                                        <th class="px-4 py-3 text-right">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pdv-pending-tbody" class="divide-y"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+            loadPDVDataFromServer();
+        }
+
+        async function loadPDVDataFromServer() {
+            state.pdv.loading = true;
+            const [custRes, catRes, prodRes, priceRes, sellersRes] = await Promise.all([
+                supabaseClient.from('customers').select('id, name, doc, price_table, seller_id, active').eq('active', true).order('name'),
+                supabaseClient.from('categories').select('id, name').order('name'),
+                supabaseClient.from('products').select('id, code, name, category_id, base_unit, stock_base, reserved_base, active').eq('active', true).order('name'),
+                supabaseClient.from('product_prices').select('id, product_id, price_table, unit_name, factor, price').order('unit_name'),
+                supabaseClient.from('profiles').select('id, full_name, role, active').eq('role', 'VENDEDOR').eq('active', true).order('full_name')
+            ]);
+
+            if (custRes.error) showToast('Erro ao carregar clientes: ' + custRes.error.message, 'error');
+            if (catRes.error) showToast('Erro ao carregar categorias: ' + catRes.error.message, 'error');
+            if (prodRes.error) showToast('Erro ao carregar produtos: ' + prodRes.error.message, 'error');
+            if (priceRes.error) showToast('Erro ao carregar preços: ' + priceRes.error.message, 'error');
+
+            state.customers = custRes.data || [];
+            state.categories = catRes.data || [];
+            state.products = prodRes.data || [];
+            state.productPrices = priceRes.data || [];
+            state.pdv.sellers = sellersRes.data || [];
+            state.pdv.loading = false;
+
+            const catSel = document.getElementById('pdv-cat-filter');
+            if (catSel) {
+                const cur = state.pdv.categoryFilter || '';
+                catSel.innerHTML = `<option value="">Todas categorias</option>` +
+                    state.categories.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === cur ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+            }
+
+            renderPDVCustomerSelect();
+            renderPDVCustomerInfo();
+            renderPDVCatalog();
+            renderPDVCart();
+            await loadPDVPendingOrders();
+        }
+
+        function renderPDVCustomerSelect() {
+            const sel = document.getElementById('pdv-customer-select');
+            if (!sel) return;
+            const q = (state.pdv.customerSearch || '').trim().toLowerCase();
+            const list = state.customers.filter(c => c.active && (!q || (c.name || '').toLowerCase().includes(q) || (c.doc || '').toLowerCase().includes(q)));
+            const currentId = state.pdv.customerId;
+            sel.innerHTML = `<option value="">Selecione um cliente ativo...</option>` +
+                list.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === currentId ? 'selected' : ''}>${escapeHtml(c.name)} — ${escapeHtml(c.price_table || 'Atacado')}</option>`).join('');
+        }
+
+        function onPDVCustomerChange(customerId) {
+            state.pdv.customerId = customerId || '';
+            state.pdv.cart = [];
+            const c = state.customers.find(x => x.id === customerId);
+            state.pdv.sellerId = c?.seller_id || '';
+            renderPDVCustomerInfo();
+            renderPDVCatalog();
+            renderPDVCart();
+        }
+
+        function renderPDVCustomerInfo() {
+            const box = document.getElementById('pdv-customer-info');
+            if (!box) return;
+            const c = state.customers.find(x => x.id === state.pdv.customerId);
+            if (!c) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+            const sellerOpts = `<option value="">Sem vendedor atribuído</option>` +
+                state.pdv.sellers.map(s => `<option value="${escapeHtml(s.id)}" ${state.pdv.sellerId === s.id ? 'selected' : ''}>${escapeHtml(s.full_name)}</option>`).join('');
+            const sellerChanged = (state.pdv.sellerId || '') !== (c.seller_id || '');
+            box.classList.remove('hidden');
+            box.innerHTML = `
+                <div>
+                    <div class="text-[10px] uppercase font-bold text-slate-500">Tabela de Preço do Cliente</div>
+                    <div class="font-black text-brand-dark text-sm">${escapeHtml(c.price_table || 'Atacado')}</div>
+                </div>
+                <div>
+                    <label class="text-[10px] uppercase font-bold text-slate-500 block">Vendedor do Pedido</label>
+                    <select id="pdv-seller-select" class="w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold bg-white" onchange="state.pdv.sellerId=this.value; renderPDVCustomerInfo();">${sellerOpts}</select>
+                    ${sellerChanged ? `<p class="text-[10px] text-amber-700 font-semibold mt-1">Nota: a RPC create_order atual grava o vendedor cadastrado no cliente.</p>` : ''}
+                </div>
+            `;
+        }
+
+        function renderPDVCatalog() {
+            const body = document.getElementById('pdv-catalog-body');
+            if (!body) return;
+            const c = state.customers.find(x => x.id === state.pdv.customerId);
+            if (!c) {
+                body.innerHTML = `<div class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed">Selecione um <strong>cliente ativo</strong> acima para ver os produtos e preços da tabela dele.</div>`;
+                return;
+            }
+
+            const q = (state.pdv.productSearch || '').trim().toLowerCase();
+            const catId = state.pdv.categoryFilter || '';
+            const priceTable = c.price_table || 'Atacado';
+
+            const filtered = state.products.filter(p => {
+                if (!p.active) return false;
+                const matchCat = !catId || p.category_id === catId;
+                const matchQ = !q || (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q);
+                return matchCat && matchQ;
+            });
+
+            if (filtered.length === 0) {
+                body.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">Nenhum produto ativo encontrado.</div>`;
+                return;
+            }
+
+            body.innerHTML = filtered.map(p => {
+                const avail = Number(p.stock_base || 0) - Number(p.reserved_base || 0);
+                const prices = state.productPrices.filter(pr => pr.product_id === p.id && pr.price_table === priceTable);
+                if (prices.length === 0) {
+                    return `
+                        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                            <div>
+                                <div class="font-bold text-slate-700">${escapeHtml(p.name)}</div>
+                                <div class="text-[11px] text-slate-500 font-mono">${escapeHtml(p.code)} • Sem preço na tabela ${escapeHtml(priceTable)}</div>
+                            </div>
+                            <span class="text-[11px] text-slate-400">Indisponível</span>
+                        </div>`;
+                }
+                const priceOpts = prices.map(pr =>
+                    `<option value="${escapeHtml(pr.unit_name)}">${escapeHtml(pr.unit_name)} (x${pr.factor}) — ${fmtBRL(pr.price)}</option>`
+                ).join('');
+                return `
+                    <div class="p-3 rounded-xl border border-slate-200 hover:border-brand-yellow bg-white transition flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="font-bold text-sm text-brand-dark truncate">${escapeHtml(p.name)}</div>
+                            <div class="text-[11px] text-slate-500 font-mono">${escapeHtml(p.code)} • Disp.: <strong class="${avail > 0 ? 'text-emerald-700' : 'text-red-600'}">${avail} ${escapeHtml(p.base_unit)}</strong></div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <select id="pdv-unit-${escapeHtml(p.id)}" class="px-2 py-1.5 rounded-lg border text-[11px] font-semibold max-w-[165px]">${priceOpts}</select>
+                            <input id="pdv-qty-${escapeHtml(p.id)}" type="number" min="1" step="1" value="1" class="w-14 px-2 py-1.5 rounded-lg border text-xs font-bold text-center">
+                            <button onclick="addPDVCartItem('${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-lg bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-xs">+ Add</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function addPDVCartItem(productId) {
+            const c = state.customers.find(x => x.id === state.pdv.customerId);
+            if (!c) { showToast('Selecione um cliente primeiro.', 'warning'); return; }
+            const p = state.products.find(x => x.id === productId);
+            if (!p) return;
+
+            const unitName = document.getElementById(`pdv-unit-${productId}`)?.value || '';
+            const qty = parseInt(document.getElementById(`pdv-qty-${productId}`)?.value, 10) || 0;
+            if (qty <= 0) { showToast('Informe uma quantidade maior que zero.', 'warning'); return; }
+
+            const pr = state.productPrices.find(x => x.product_id === productId && x.price_table === (c.price_table || 'Atacado') && x.unit_name === unitName);
+            if (!pr) { showToast('Embalagem/preço não encontrado na tabela do cliente.', 'error'); return; }
+
+            const avail = Number(p.stock_base || 0) - Number(p.reserved_base || 0);
+            const existing = state.pdv.cart.find(item => item.product_id === productId && item.unit_name === unitName);
+            const currentBaseInCart = state.pdv.cart
+                .filter(item => item.product_id === productId)
+                .reduce((acc, item) => acc + (item.qty * item.factor), 0);
+            const addedBase = qty * pr.factor;
+
+            if ((currentBaseInCart + addedBase) > avail) {
+                showToast(`Estoque insuficiente para ${p.name}. Disponível: ${avail} ${p.base_unit}.`, 'error');
+                return;
+            }
+
+            if (existing) {
+                existing.qty += qty;
+            } else {
+                state.pdv.cart.push({
+                    product_id: p.id,
+                    code: p.code,
+                    name: p.name,
+                    base_unit: p.base_unit,
+                    unit_name: pr.unit_name,
+                    factor: Number(pr.factor),
+                    unit_price: Number(pr.price),
+                    qty
+                });
+            }
+            renderPDVCart();
+        }
+
+        function updatePDVCartQty(idx, rawQty) {
+            const item = state.pdv.cart[idx];
+            if (!item) return;
+            const newQty = parseInt(rawQty, 10) || 0;
+            if (newQty <= 0) {
+                state.pdv.cart.splice(idx, 1);
+                renderPDVCart();
+                return;
+            }
+            const p = state.products.find(x => x.id === item.product_id);
+            const avail = p ? (Number(p.stock_base || 0) - Number(p.reserved_base || 0)) : 0;
+            const otherBase = state.pdv.cart
+                .filter((x, i) => i !== idx && x.product_id === item.product_id)
+                .reduce((acc, x) => acc + (x.qty * x.factor), 0);
+            if ((otherBase + newQty * item.factor) > avail) {
+                showToast(`Quantidade excede o disponível (${avail} ${item.base_unit}).`, 'error');
+                renderPDVCart();
+                return;
+            }
+            item.qty = newQty;
+            renderPDVCart();
+        }
+
+        function removePDVCartItem(idx) {
+            state.pdv.cart.splice(idx, 1);
+            renderPDVCart();
+        }
+
+        function renderPDVCart() {
+            const body = document.getElementById('pdv-cart-body');
+            const countEl = document.getElementById('pdv-cart-count');
+            if (countEl) countEl.textContent = state.pdv.cart.length;
+            if (!body) return;
+
+            const cap = ROLES[state.currentRole]?.discountCap ?? 0;
+            const subtotal = state.pdv.cart.reduce((s, it) => s + (it.qty * it.unit_price), 0);
+            const discPct = Number(state.pdv.discountPct || 0);
+            const discValid = discPct >= 0 && discPct <= cap;
+            const total = discValid ? subtotal * (1 - discPct / 100) : subtotal;
+
+            if (state.pdv.cart.length === 0) {
+                body.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">A sacola está vazia. Adicione produtos à esquerda.</div>`;
+                return;
+            }
+
+            const itemsHtml = state.pdv.cart.map((it, idx) => `
+                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0">
+                        <div class="font-bold text-brand-dark truncate">${escapeHtml(it.name)}</div>
+                        <div class="text-[11px] text-slate-500">${escapeHtml(it.unit_name)} • ${fmtBRL(it.unit_price)}</div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <input type="number" min="1" step="1" value="${it.qty}" onchange="updatePDVCartQty(${idx}, this.value)" class="w-14 px-1.5 py-1 rounded-lg border text-center font-bold bg-white">
+                        <span class="font-black text-emerald-700 w-16 text-right">${fmtBRL(it.qty * it.unit_price)}</span>
+                        <button onclick="removePDVCartItem(${idx})" class="text-red-500 hover:text-red-700 px-1" title="Remover"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                </div>
+            `).join('');
+
+            body.innerHTML = `
+                <div class="space-y-2 max-h-64 overflow-y-auto">${itemsHtml}</div>
+                <div class="border-t pt-3 space-y-3">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-[11px] font-bold uppercase text-slate-500">Desconto % (máx ${cap}%)</label>
+                            <input id="pdv-discount-input" type="number" step="0.5" min="0" value="${escapeHtml(state.pdv.discountPct)}" class="w-full px-3 py-2 rounded-xl border text-xs font-bold" oninput="state.pdv.discountPct=this.value; renderPDVCartTotalsOnly()">
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-bold uppercase text-slate-500">Pagamento</label>
+                            <div class="px-3 py-2 rounded-xl bg-slate-100 border text-[11px] font-bold text-slate-700">No galpão (sem fiado)</div>
+                        </div>
+                    </div>
+                    <p id="pdv-disc-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2 ${discValid ? 'hidden' : ''}">${!discValid ? `Desconto acima do teto do seu cargo (${cap}%). Reduza o percentual para enviar.` : ''}</p>
+                    <div>
+                        <label class="text-[11px] font-bold uppercase text-slate-500">Observações (opcional)</label>
+                        <input id="pdv-notes-input" value="${escapeHtml(state.pdv.notes)}" placeholder="Ex.: Retirada no balcão 2" class="w-full px-3 py-2 rounded-xl border text-xs" oninput="state.pdv.notes=this.value">
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border space-y-1 text-xs">
+                        <div class="flex justify-between"><span>Subtotal:</span><strong id="pdv-subtotal-text">${fmtBRL(subtotal)}</strong></div>
+                        <div class="flex justify-between text-base font-black text-brand-dark border-t pt-1 mt-1"><span>Total estimado:</span><span id="pdv-total-text">${fmtBRL(total)}</span></div>
+                    </div>
+                    <p id="pdv-submit-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                    <button id="pdv-send-btn" onclick="submitPDVOrder()" class="w-full py-3 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-sm shadow-md transition">
+                        Enviar pedido
+                    </button>
+                </div>
+            `;
+        }
+
+        function renderPDVCartTotalsOnly() {
+            const cap = ROLES[state.currentRole]?.discountCap ?? 0;
+            const subtotal = state.pdv.cart.reduce((s, it) => s + (it.qty * it.unit_price), 0);
+            const discPct = parseFloat(state.pdv.discountPct) || 0;
+            const discErr = document.getElementById('pdv-disc-error');
+            const totalEl = document.getElementById('pdv-total-text');
+            const valid = discPct >= 0 && discPct <= cap;
+            if (discErr) {
+                if (!valid) {
+                    discErr.textContent = discPct < 0
+                        ? 'Desconto não pode ser negativo.'
+                        : `Desconto de ${discPct}% acima do teto do seu cargo (${cap}%).`;
+                    discErr.classList.remove('hidden');
+                } else {
+                    discErr.classList.add('hidden');
+                }
+            }
+            if (totalEl) totalEl.textContent = fmtBRL(valid ? subtotal * (1 - discPct / 100) : subtotal);
+        }
+
+        async function submitPDVOrder() {
+            const errEl = document.getElementById('pdv-submit-error');
+            const btn = document.getElementById('pdv-send-btn');
+            const showErr = (msg) => {
+                if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+                else showToast(msg, 'error');
+            };
+            if (errEl) errEl.classList.add('hidden');
+
+            const c = state.customers.find(x => x.id === state.pdv.customerId);
+            if (!c) { showErr('Selecione um cliente ativo.'); return; }
+            if (state.pdv.cart.length === 0) { showErr('Adicione ao menos 1 item na sacola.'); return; }
+
+            const cap = ROLES[state.currentRole]?.discountCap ?? 0;
+            const discPct = parseFloat(state.pdv.discountPct) || 0;
+            if (discPct < 0) { showErr('Desconto não pode ser negativo.'); return; }
+            if (discPct > cap) {
+                showErr(`Desconto de ${discPct}% acima do teto permitido para o seu cargo (${cap}%).`);
+                return;
+            }
+
+            const p_items = state.pdv.cart.map(it => ({
+                product_id: it.product_id,
+                unit_name: it.unit_name,
+                qty: it.qty
+            }));
+
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Enviando pedido...'; }
+
+            try {
+                const { data, error } = await supabaseClient.rpc('create_order', {
+                    p_customer_id: c.id,
+                    p_items,
+                    p_discount_pct: discPct,
+                    p_notes: (state.pdv.notes || '').trim() || null
+                });
+
+                if (error) {
+                    throw new Error(error.message || 'Erro ao chamar create_order.');
+                }
+
+                const sellerObj = state.pdv.sellers.find(s => s.id === c.seller_id);
+                const sellerName = sellerObj?.full_name || (c.seller_id ? 'Vendedor vinculado' : 'Não atribuído');
+
+                state.pdv.cart = [];
+                state.pdv.discountPct = 0;
+                state.pdv.notes = '';
+
+                await loadPDVDataFromServer();
+
+                openModal('Pedido Criado — Reserva de 4 Horas', `
+                    <div class="space-y-3 text-sm">
+                        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+                            <i class="fa-solid fa-circle-check mr-1"></i>Aguardando pagamento no galpão
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-50 border space-y-1.5 text-xs">
+                            <div class="flex justify-between"><span>Número do pedido:</span><strong class="font-mono text-brand-dark">${escapeHtml(data?.order_code || '-')}</strong></div>
+                            <div class="flex justify-between"><span>Cliente:</span><strong>${escapeHtml(c.name)}</strong></div>
+                            <div class="flex justify-between"><span>Vendedor:</span><strong>${escapeHtml(sellerName)}</strong></div>
+                            <div class="flex justify-between"><span>Total:</span><strong class="text-emerald-700 text-sm">${fmtBRL(data?.total || 0)}</strong></div>
+                            <div class="flex justify-between"><span>Reserva vence em:</span><strong class="text-amber-700">${escapeHtml(fmtDateTimeBR(data?.reservation_expires_at))}</strong></div>
+                        </div>
+                        <p class="text-[11px] text-slate-500">Sem fiado: o pagamento é confirmado no balcão (PIX, Dinheiro ou Cartão) antes da separação.</p>
+                    </div>
+                `, `<button onclick="closeModal()" class="px-5 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">OK</button>`);
+            } catch (e) {
+                showErr(e.message || 'Falha ao enviar pedido.');
+                if (btn) { btn.disabled = false; btn.innerHTML = 'Enviar pedido'; }
+            }
+        }
+
+        async function loadPDVPendingOrders() {
+            const tbody = document.getElementById('pdv-pending-tbody');
+            const countEl = document.getElementById('pdv-pending-count');
+            if (!tbody) return;
+
+            tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-6 text-center text-xs text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Carregando pedidos...</td></tr>`;
+
+            const { data, error } = await supabaseClient
+                .from('orders')
+                .select('id, order_code, customer_id, seller_id, status, total, reservation_expires_at, created_at, order_items(unit_name, qty, products(name))')
+                .eq('status', 'AGUARDANDO_PAGAMENTO')
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-6 text-center text-xs text-red-600 font-bold">Erro ao carregar pedidos: ${escapeHtml(error.message)}</td></tr>`;
+                return;
+            }
+
+            state.pdv.pendingOrders = data || [];
+            if (countEl) countEl.textContent = state.pdv.pendingOrders.length;
+
+            if (state.pdv.pendingOrders.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-xs text-slate-400">Nenhum pedido aguardando pagamento.</td></tr>`;
+                return;
+            }
+
+            const custMap = Object.fromEntries(state.customers.map(c => [c.id, c.name]));
+            const sellerMap = Object.fromEntries(state.pdv.sellers.map(s => [s.id, s.full_name]));
+
+            tbody.innerHTML = state.pdv.pendingOrders.map(o => {
+                const itemsText = (o.order_items || [])
+                    .map(it => `${it.qty}x ${escapeHtml(it.products?.name || 'Item')} (${escapeHtml(it.unit_name)})`)
+                    .join('<br>') || '-';
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3 text-xs">
+                            <div class="font-mono font-black text-brand-dark">${escapeHtml(o.order_code)}</div>
+                            <div class="text-[11px] text-slate-500">${escapeHtml(fmtDateTimeBR(o.created_at))}</div>
+                        </td>
+                        <td class="px-4 py-3 text-xs font-bold text-slate-800">${escapeHtml(custMap[o.customer_id] || 'Cliente')}</td>
+                        <td class="px-4 py-3 text-xs text-slate-600">${escapeHtml(sellerMap[o.seller_id] || (o.seller_id ? 'Vendedor' : 'Não atribuído'))}</td>
+                        <td class="px-4 py-3 text-[11px] text-slate-700">${itemsText}</td>
+                        <td class="px-4 py-3 text-xs text-right font-black text-emerald-700">${fmtBRL(o.total)}</td>
+                        <td class="px-4 py-3 text-xs font-semibold text-amber-700">${escapeHtml(fmtDateTimeBR(o.reservation_expires_at))}</td>
+                        <td class="px-4 py-3 text-right">
+                            <button onclick="openCancelOrderModal('${escapeHtml(o.id)}', '${escapeHtml(o.order_code)}')" class="px-2.5 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 text-[11px] font-bold">Cancelar</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openCancelOrderModal(orderId, orderCode) {
+            openModal(`Cancelar Pedido — ${orderCode}`, `
+                <div class="space-y-3">
+                    <p class="text-xs text-slate-600">O cancelamento libera imediatamente a reserva de estoque do pedido <strong>${escapeHtml(orderCode)}</strong>.</p>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Motivo obrigatório *</label>
+                        <input id="co-reason" placeholder="Ex.: Cliente desistiu / erro no pedido" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <p id="co-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                </div>
+            `, `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Voltar</button>
+                <button id="co-confirm-btn" onclick="confirmCancelOrder('${escapeHtml(orderId)}')" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-black">Confirmar Cancelamento</button>
+            `);
+        }
+
+        async function confirmCancelOrder(orderId) {
+            const reason = (document.getElementById('co-reason')?.value || '').trim();
+            const errEl = document.getElementById('co-error');
+            const btn = document.getElementById('co-confirm-btn');
+            if (!reason) {
+                if (errEl) { errEl.textContent = 'Informe o motivo do cancelamento.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+            if (errEl) errEl.classList.add('hidden');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Cancelando...'; }
+
+            const { data, error } = await supabaseClient.rpc('cancel_unpaid_order', {
+                p_order_id: orderId,
+                p_reason: reason
+            });
+
+            if (error) {
+                if (errEl) { errEl.textContent = error.message; errEl.classList.remove('hidden'); }
+                if (btn) { btn.disabled = false; btn.innerHTML = 'Confirmar Cancelamento'; }
+                return;
+            }
+
+            showToast(`Pedido ${data || ''} cancelado e reserva liberada!`);
+            closeModal();
+            await loadPDVDataFromServer();
+        }
+
+        // =========================================================================
+        // 8. INICIALIZAÇÃO
         // =========================================================================
         window.onload = async () => {
             try {
