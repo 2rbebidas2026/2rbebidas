@@ -1115,6 +1115,7 @@
                                 <button onclick="openProductPricesModal('${escapeHtml(p.id)}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold" title="Embalagens e Preços"><i class="fa-solid fa-tags mr-1"></i>Preços</button>
                                 <button onclick="openStockAdjustModal('${escapeHtml(p.id)}')" class="px-2.5 py-1.5 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-800 text-[11px] font-bold" title="Entrada / Ajuste de Estoque"><i class="fa-solid fa-boxes-stacked mr-1"></i>Estoque</button>
                                 <button onclick="openProductModal('${escapeHtml(p.id)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold">Editar</button>
+                                <button onclick="openDeleteProductModal('${escapeHtml(p.id)}')" class="px-2.5 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 text-[11px] font-bold" title="Excluir Produto"><i class="fa-solid fa-trash mr-1"></i>Excluir</button>
                             ` : `<span class="text-[11px] text-slate-400">Consulta</span>`}
                         </td>
                     </tr>
@@ -1633,6 +1634,106 @@
             showToast('Estoque ajustado e auditado com sucesso!');
             closeModal();
             loadCatalogFromServer();
+        }
+
+        function openDeleteProductModal(productId) {
+            if (!canManageCatalog()) {
+                showToast('Apenas Administrador ou Gerente podem excluir produtos.', 'error');
+                return;
+            }
+            const p = state.products.find(x => x.id === productId);
+            if (!p) {
+                showToast('Produto não encontrado.', 'error');
+                return;
+            }
+            const catMap = Object.fromEntries(state.categories.map(c => [c.id, c.name]));
+            const catName = catMap[p.category_id] || 'Sem categoria';
+            const avail = Number(p.stock_base || 0) - Number(p.reserved_base || 0);
+
+            openModal(`Excluir Produto — ${p.name}`, `
+                <div class="space-y-4">
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                        <div><span class="text-slate-500 font-semibold">Nome:</span> <strong class="text-brand-dark">${escapeHtml(p.name)}</strong></div>
+                        <div><span class="text-slate-500 font-semibold">Código:</span> <strong class="font-mono text-slate-800">${escapeHtml(p.code)}</strong></div>
+                        <div><span class="text-slate-500 font-semibold">Categoria:</span> <strong class="text-slate-800">${escapeHtml(catName)}</strong></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center text-xs bg-slate-50 border rounded-xl p-3">
+                        <div><div class="text-slate-500">Físico</div><div class="font-black text-base">${Number(p.stock_base || 0)} ${escapeHtml(p.base_unit)}</div></div>
+                        <div><div class="text-amber-600">Reservado</div><div class="font-black text-base text-amber-600">${Number(p.reserved_base || 0)}</div></div>
+                        <div><div class="text-emerald-700">Disponível</div><div class="font-black text-base text-emerald-700">${avail}</div></div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1"></i>Excluir apaga o produto e suas embalagens/preços. Se ele já tiver pedidos ou movimentações, o banco pode impedir a exclusão — nesse caso, desative o produto em Editar.
+                    </div>
+                    <p id="del-prod-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                </div>
+            `, `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
+                <button id="del-prod-confirm-btn" onclick="confirmDeleteProduct('${escapeHtml(p.id)}')" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-black">Excluir produto</button>
+            `, 'max-w-md');
+        }
+
+        async function confirmDeleteProduct(productId) {
+            if (!canManageCatalog()) {
+                showToast('Apenas Administrador ou Gerente podem excluir produtos.', 'error');
+                return;
+            }
+            const errEl = document.getElementById('del-prod-error');
+            const btn = document.getElementById('del-prod-confirm-btn');
+            const p = state.products.find(x => x.id === productId);
+            const productName = p?.name || 'Produto';
+
+            if (errEl) errEl.classList.add('hidden');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Excluindo...';
+            }
+
+            try {
+                // 1) Apaga embalagens/preços em product_prices filtrando pelo id do produto
+                const { error: pricesErr } = await supabaseClient
+                    .from('product_prices')
+                    .delete()
+                    .eq('product_id', productId);
+
+                if (pricesErr) {
+                    throw new Error(`Erro ao excluir embalagens/preços: ${pricesErr.message}`);
+                }
+
+                // 2) Apaga o produto em products e confere as linhas afetadas
+                const { data: deletedRows, error: prodErr } = await supabaseClient
+                    .from('products')
+                    .delete()
+                    .eq('id', productId)
+                    .select('id, name');
+
+                if (prodErr) {
+                    const msg = String(prodErr.message || '');
+                    const isFk = prodErr.code === '23503' || /foreign key|violates|referenc/i.test(msg);
+                    throw new Error(
+                        isFk
+                            ? `Não foi possível excluir porque o produto possui pedidos ou movimentações vinculados (${msg}). Desative o produto em Editar.`
+                            : `Erro ao excluir produto: ${msg}`
+                    );
+                }
+
+                if (!deletedRows || deletedRows.length === 0) {
+                    throw new Error('A exclusão não removeu nenhum registro (0 linhas afetadas). Verifique permissões ou recarregue a lista.');
+                }
+
+                showToast(`Produto "${deletedRows[0].name || productName}" excluído com sucesso!`);
+                closeModal();
+                await loadCatalogFromServer();
+            } catch (e) {
+                if (errEl) {
+                    errEl.textContent = e.message || 'Erro ao excluir produto.';
+                    errEl.classList.remove('hidden');
+                }
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Excluir produto';
+                }
+            }
         }
 
         // =========================================================================
