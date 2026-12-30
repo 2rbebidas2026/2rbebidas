@@ -2736,18 +2736,14 @@
                                 </div>
                                 ${!isReady ? `
                                 <div class="flex items-center gap-1.5">
-                                    <button onclick="openPrintSeparationModal('${escapeHtml(o.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs">
-                                        <i class="fa-solid fa-print mr-1"></i>Imprimir Guia
+                                    <button onclick="openIssueById('${escapeHtml(it.order_item_id || it.id)}')" class="px-3 py-1.5 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 font-bold text-xs">
+                                        Divergência
                                     </button>
-                                    <button onclick="submitFinishSeparation('${escapeHtml(o.id)}', '${escapeHtml(o.order_code)}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs">
-                                        Concluir separação
+                                    <button onclick="markSeparationItemOk('${escapeHtml(it.order_item_id || it.id)}', ${Number(it.qty)})" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs">
+                                        ${isOk ? 'Separado ✓' : 'Marcar separado'}
                                     </button>
                                 </div>
-                            ` : `
-                                <button onclick="openPrintSeparationModal('${escapeHtml(o.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs">
-                                    <i class="fa-solid fa-print mr-1"></i>Imprimir Guia
-                                </button>
-                            `}
+                            ` : ''}
                             </div>
                         `;
                     }).join('');
@@ -2763,11 +2759,16 @@
                                 <span class="text-slate-500">${escapeHtml(fmtDateTimeBR(o.created_at))}</span>
                                 ${statusBadge}
                             </div>
-                            ${!isReady ? `
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="openPrintSeparationModal('${escapeHtml(o.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs">
+                                    <i class="fa-solid fa-print mr-1"></i>Imprimir Guia
+                                </button>
+                                ${!isReady ? `
                                 <button onclick="submitFinishSeparation('${escapeHtml(o.id)}', '${escapeHtml(o.order_code)}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs">
                                     Concluir separação
                                 </button>
-                            ` : ''}
+                                ` : ''}
+                            </div>
                         </div>
                         <div class="p-4 space-y-2">
                             ${o.notes ? `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold"><i class="fa-solid fa-note-sticky mr-1"></i>Obs.: ${escapeHtml(o.notes)}</div>` : ''}
@@ -2776,6 +2777,13 @@
                     </div>
                 `;
             }).join('');
+        }
+
+        function openIssueById(orderItemId) {
+            const all = Object.values(state.separacao.itemsByOrder || {}).flat();
+            const it = all.find(x => (x.order_item_id || x.id) === orderItemId);
+            if (!it) { showToast('Item não encontrado. Atualize a fila.', 'error'); return; }
+            openSeparationIssueModal(orderItemId, it.product_name, it.qty, it.checked_qty, it.issue);
         }
 
         async function markSeparationItemOk(orderItemId, expectedQty) {
