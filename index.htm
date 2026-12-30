@@ -1,0 +1,1999 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2R BEBIDAS — Gestão de Galpão (B2B)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- QRCode.js via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Supabase JS SDK v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: {
+                            dark: '#111214',
+                            yellow: '#FACC15',
+                            yellowHover: '#EAB308',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .fade-in { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-[#F4F5F7] text-slate-900 min-h-screen flex flex-col">
+
+    <!-- =================================================================== -->
+    <!-- TELA INICIAL (DESLOGADO) — ESCOLHA: SOU CLIENTE / VENDEDOR          -->
+    <!-- =================================================================== -->
+    <div id="login-screen" class="fixed inset-0 z-50 bg-gradient-to-br from-zinc-950 via-brand-dark to-zinc-900 flex items-center justify-center p-4">
+        <div class="w-full max-w-md space-y-6 fade-in">
+            <!-- Logo -->
+            <div class="text-center space-y-2">
+                <div class="w-20 h-20 rounded-3xl bg-brand-yellow text-black flex items-center justify-center font-black text-4xl shadow-xl mx-auto">
+                    <i class="fa-solid fa-beer-mug-empty"></i>
+                </div>
+                <h1 class="font-black text-3xl text-white tracking-tight">2R BEBIDAS</h1>
+                <p class="text-xs font-bold uppercase tracking-[0.2em] text-brand-yellow">Atacado B2B • Galpão</p>
+            </div>
+
+            <!-- Botões Iniciais: SOU CLIENTE / VENDEDOR -->
+            <div id="initial-choice-buttons" class="grid grid-cols-2 gap-4">
+                <button onclick="openCustomerLoginScreen()" class="group rounded-3xl bg-brand-yellow hover:bg-brand-yellowHover text-black p-6 shadow-xl transition transform active:scale-95 flex flex-col items-center justify-center gap-3 min-h-[140px]">
+                    <i class="fa-solid fa-arrow-right text-3xl"></i>
+                    <span class="font-black text-base uppercase tracking-wide">SOU CLIENTE</span>
+                </button>
+                <button onclick="showStaffLoginForm()" class="group rounded-3xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white p-6 shadow-xl transition transform active:scale-95 flex flex-col items-center justify-center gap-3 min-h-[140px]">
+                    <i class="fa-solid fa-user-tie text-3xl text-brand-yellow"></i>
+                    <span class="font-black text-base uppercase tracking-wide">VENDEDOR</span>
+                </button>
+            </div>
+
+            <!-- Formulário de Login da Equipe (Supabase Auth) -->
+            <div id="staff-login-card" class="hidden bg-white rounded-3xl shadow-2xl p-6 space-y-4 border border-slate-200 fade-in">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-black text-base text-brand-dark">Acesso Equipe</h2>
+                    <button onclick="hideStaffLoginForm()" class="text-xs font-bold text-slate-500 hover:text-brand-dark">
+                        <i class="fa-solid fa-arrow-left mr-1"></i>Voltar
+                    </button>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">E-mail</label>
+                    <input id="login-username" type="email" autocomplete="email" placeholder="seu@email.com" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow" onkeydown="if(event.key==='Enter') handleLogin()">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Senha</label>
+                    <input id="login-password" type="password" autocomplete="current-password" placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow" onkeydown="if(event.key==='Enter') handleLogin()">
+                </div>
+                <p id="login-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                <button id="login-submit-btn" onclick="handleLogin()" class="w-full py-3.5 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-sm shadow-md transition">
+                    Entrar no Sistema
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TELA DE LOGIN EXCLUSIVA DO REVENDEDOR (SUPABASE AUTH)               -->
+    <!-- =================================================================== -->
+    <div id="client-login-screen" class="fixed inset-0 z-50 bg-[#F4F5F7] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden fade-in border border-slate-200">
+            <div class="bg-brand-dark p-6 text-center">
+                <div class="w-16 h-16 rounded-2xl bg-brand-yellow text-black flex items-center justify-center font-black text-3xl shadow-md mx-auto mb-3">
+                    <i class="fa-solid fa-mobile-screen-button"></i>
+                </div>
+                <h1 class="font-black text-xl text-white">2R BEBIDAS</h1>
+                <p class="text-xs text-brand-yellow font-bold uppercase tracking-wider mt-1">Área do Cliente</p>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-black uppercase text-slate-600 mb-1.5">E-mail de Acesso</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input id="client-login-email" type="email" autocomplete="email" placeholder="cliente@email.com" class="w-full pl-10 pr-4 py-3.5 rounded-2xl border border-slate-300 text-sm font-semibold bg-slate-50 focus:outline-none focus:ring-2 focus:ring-brand-yellow" onkeydown="if(event.key==='Enter') handleClientLogin()">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-black uppercase text-slate-600 mb-1.5">Senha</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-key absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input id="client-login-password" type="password" autocomplete="current-password" placeholder="••••••••" class="w-full pl-10 pr-4 py-3.5 rounded-2xl border border-slate-300 text-sm font-semibold bg-slate-50 focus:outline-none focus:ring-2 focus:ring-brand-yellow" onkeydown="if(event.key==='Enter') handleClientLogin()">
+                    </div>
+                </div>
+                <p id="client-login-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                <button id="client-login-submit-btn" onclick="handleClientLogin()" class="w-full py-4 rounded-2xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-base shadow-md transition">
+                    Entrar e Fazer Pedido
+                </button>
+                <button onclick="closeCustomerLoginScreen()" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
+                    <i class="fa-solid fa-arrow-left mr-1"></i> Voltar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- APP EXCLUSIVO DO REVENDEDOR (FORMATO CELULAR)                       -->
+    <!-- =================================================================== -->
+    <div id="client-app-screen" class="fixed inset-0 z-40 bg-[#F4F5F7] hidden flex-col overflow-hidden">
+        <header class="bg-brand-dark text-white px-4 py-3 flex items-center justify-between shadow-md">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-yellow text-black flex items-center justify-center font-black text-lg">
+                    <i class="fa-solid fa-beer-mug-empty"></i>
+                </div>
+                <div>
+                    <h2 class="font-black text-sm leading-tight">2R BEBIDAS</h2>
+                    <p id="client-app-user" class="text-[11px] text-brand-yellow font-bold">Cliente</p>
+                </div>
+            </div>
+            <button onclick="handleLogout()" class="px-3 py-2 rounded-xl bg-red-600/20 hover:bg-red-600/30 text-red-400 font-bold text-xs flex items-center gap-1.5">
+                <i class="fa-solid fa-right-from-bracket"></i> Sair
+            </button>
+        </header>
+        <div id="client-app-body" class="flex-1 overflow-y-auto p-4 max-w-lg w-full mx-auto space-y-4"></div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- LAYOUT PRINCIPAL (EQUIPE / ADMIN)                                   -->
+    <!-- =================================================================== -->
+    <div id="app-shell" class="flex min-h-screen w-full">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="w-64 bg-brand-dark text-white flex flex-col shrink-0 fixed inset-y-0 left-0 z-30 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+            <div class="p-4 border-b border-zinc-800 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-yellow text-black flex items-center justify-center font-black text-lg shrink-0">
+                    <i class="fa-solid fa-beer-mug-empty"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="font-black text-base leading-tight tracking-tight">2R BEBIDAS</h1>
+                    <p class="text-[10px] font-bold text-brand-yellow uppercase tracking-widest">Galpão Bebidas</p>
+                </div>
+            </div>
+
+            <nav id="sidebar-nav" class="flex-1 overflow-y-auto p-3 space-y-1"></nav>
+
+            <div class="p-4 border-t border-zinc-800 bg-zinc-950/60 text-xs space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-[10px] uppercase text-zinc-500 font-bold">Logado como</p>
+                        <p id="sidebar-user-name" class="font-bold text-white truncate">—</p>
+                    </div>
+                    <button onclick="handleLogout()" class="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 font-bold text-[11px] shrink-0">
+                        <i class="fa-solid fa-right-from-bracket mr-1"></i>Sair
+                    </button>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-zinc-400">Turno do Caixa:</span>
+                    <span id="sidebar-shift-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400">FECHADO</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Área Principal -->
+        <div class="flex-1 flex flex-col lg:ml-64 min-w-0">
+            <!-- Header Superior -->
+            <header class="bg-brand-dark text-white px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 sticky top-0 z-20 shadow-md">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-lg bg-zinc-800 text-white">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                    <div class="min-w-0">
+                        <h2 id="page-title" class="font-black text-base sm:text-lg truncate">Painel do Dono</h2>
+                        <p id="page-subtitle" class="text-[11px] text-zinc-400 truncate">Indicadores em tempo real do galpão</p>
+                    </div>
+                </div>
+
+                <!-- Cargo real vindo do servidor (sem seletor livre) -->
+                <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                    <div class="hidden md:flex items-center gap-2 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs">
+                        <i class="fa-solid fa-shield-halved text-brand-yellow"></i>
+                        <span class="text-zinc-400">Teto Desconto:</span>
+                        <span id="role-discount-cap" class="font-bold text-brand-yellow">0%</span>
+                    </div>
+                    <div id="role-badge-wrapper" class="flex items-center gap-2 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs">
+                        <span class="text-zinc-400 uppercase hidden sm:inline">Cargo:</span>
+                        <span id="role-badge-text" class="font-bold text-brand-yellow">—</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Conteúdo Dinâmico -->
+            <main id="main-content" class="flex-1 p-4 sm:p-6 overflow-x-hidden"></main>
+        </div>
+    </div>
+
+    <!-- Modal Genérico -->
+    <div id="app-modal" class="fixed inset-0 z-50 bg-black/60 hidden items-center justify-center p-4">
+        <div id="app-modal-box" class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden fade-in">
+            <div class="px-5 py-4 bg-brand-dark text-white flex items-center justify-between">
+                <h3 id="app-modal-title" class="font-black text-sm">Modal</h3>
+                <button onclick="closeModal()" class="text-zinc-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="app-modal-body" class="p-5 max-h-[70vh] overflow-y-auto"></div>
+            <div id="app-modal-footer" class="px-5 py-3 bg-slate-50 border-t flex items-center justify-end gap-2"></div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2"></div>
+
+    <!-- Tela Obrigatória de Troca de Senha no Primeiro Login -->
+    <div id="must-change-password-screen" class="fixed inset-0 z-[55] bg-gradient-to-br from-zinc-950 via-brand-dark to-zinc-900 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden fade-in border border-slate-200">
+            <div class="bg-brand-dark p-6 text-center">
+                <div class="w-14 h-14 rounded-2xl bg-brand-yellow text-black flex items-center justify-center font-black text-2xl shadow-md mx-auto mb-3">
+                    <i class="fa-solid fa-key"></i>
+                </div>
+                <h2 class="font-black text-xl text-white">Troca de Senha Obrigatória</h2>
+                <p class="text-xs text-brand-yellow font-bold uppercase tracking-wider mt-1">Primeiro Acesso — 2R BEBIDAS</p>
+            </div>
+            <div class="p-6 space-y-4">
+                <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                    Por segurança, você precisa definir uma <strong>nova senha pessoal</strong> antes de acessar o sistema.
+                </p>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Nova Senha (mínimo 8 caracteres)</label>
+                    <input id="mcp-new-password" type="password" autocomplete="new-password" placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Confirmar Nova Senha</label>
+                    <input id="mcp-confirm-password" type="password" autocomplete="new-password" placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow" onkeydown="if(event.key==='Enter') handleMandatoryPasswordChange()">
+                </div>
+                <p id="mcp-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                <button id="mcp-submit-btn" onclick="handleMandatoryPasswordChange()" class="w-full py-3.5 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-sm shadow-md transition">
+                    Salvar Nova Senha e Entrar
+                </button>
+                <button onclick="handleLogout()" class="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
+                    Sair da Conta
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. CONFIGURAÇÕES SUPABASE, CARGOS, MENU E ESTADO GLOBAL
+        // =========================================================================
+        const SUPABASE_URL = 'https://couevkomfmvlwezyskhs.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_dIeCfCGGnjSRBEldx_ZlzA_JdUKYNps';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            auth: {
+                persistSession: true,
+                autoRefreshToken: true,
+                detectSessionInUrl: true
+            }
+        });
+
+        const STORAGE_KEY = '2r_bebidas_zero_v2';
+
+        const ROLES = {
+            ADMIN:      { label: 'Administrador', discountCap: 100, tabs: ['dashboard','pdv','caixa','separacao','entrega','clientes','produtos','vendedores','auditoria'] },
+            GERENTE:    { label: 'Gerente',       discountCap: 30,  tabs: ['dashboard','pdv','caixa','separacao','entrega','clientes','produtos','vendedores','auditoria'] },
+            VENDEDOR:   { label: 'Vendedor',      discountCap: 5,   tabs: ['pdv','produtos'] },
+            CAIXA:      { label: 'Caixa',         discountCap: 5,   tabs: ['caixa','clientes'] },
+            SEPARADOR:  { label: 'Separador',     discountCap: 0,   tabs: ['separacao','entrega'] },
+            REVENDEDOR: { label: 'Cliente',    discountCap: 0,   tabs: ['loja'] }
+        };
+
+        const MENU_ITEMS = [
+            { id: 'dashboard',  label: 'Painel do Dono',      icon: 'fa-chart-line' },
+            { id: 'pdv',        label: 'Tiragem Rápida (PDV)', icon: 'fa-cart-shopping' },
+            { id: 'caixa',      label: 'Caixa & Turno',       icon: 'fa-cash-register' },
+            { id: 'separacao',  label: 'Separação',           icon: 'fa-boxes-packing' },
+            { id: 'entrega',    label: 'Entrega (Código)',    icon: 'fa-qrcode' },
+            { id: 'clientes',   label: 'Clientes',        icon: 'fa-users' },
+            { id: 'produtos',   label: 'Produtos & Estoque',  icon: 'fa-box-open' },
+            { id: 'vendedores', label: 'Usuários & Equipe',   icon: 'fa-user-shield' },
+            { id: 'auditoria',  label: 'Auditoria',           icon: 'fa-shield-halved' }
+        ];
+
+        function getDefaultState() {
+            return {
+                currentRole: null,
+                currentTab: 'dashboard',
+                currentUser: null,
+                orderSeq: 1,
+                shift: { isOpen: false, currentCash: 0.00 },
+                profilesList: [],
+                customers: [],
+                products: [],
+                categories: [],
+                productPrices: [],
+                productSearch: '',
+                productCategoryFilter: '',
+                customerSearch: '',
+                orders: [],
+                auditLogs: []
+            };
+        }
+
+        let state = loadState();
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return getDefaultState();
+                const parsed = JSON.parse(raw);
+                return { ...getDefaultState(), ...parsed, currentUser: null, currentRole: null };
+            } catch {
+                return getDefaultState();
+            }
+        }
+
+        function saveState() {
+            try {
+                const toSave = {
+                    orderSeq: state.orderSeq,
+                    shift: state.shift,
+                    customers: state.customers,
+                    products: state.products,
+                    categories: state.categories,
+                    orders: state.orders,
+                    auditLogs: state.auditLogs
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+            } catch (e) {
+                console.warn('Falha ao salvar estado local:', e);
+            }
+        }
+
+        function fmtBRL(val) {
+            return (Number(val) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function showToast(msg, type = 'success') {
+            const box = document.getElementById('toast-container');
+            if (!box) return;
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-red-600 text-white',
+                warning: 'bg-amber-500 text-black'
+            };
+            const el = document.createElement('div');
+            el.className = `px-4 py-3 rounded-xl shadow-lg text-xs font-bold fade-in ${colors[type] || colors.success}`;
+            el.textContent = msg;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+
+        // =========================================================================
+        // 2. HELPERS DE UI, NAVEGAÇÃO E AUTENTICAÇÃO (SUPABASE AUTH)
+        // =========================================================================
+        function openModal(title, bodyHtml, footerHtml = '', maxWidthClass = 'max-w-md') {
+            const modal = document.getElementById('app-modal');
+            const box = document.getElementById('app-modal-box');
+            if (!modal || !box) return;
+            box.className = `bg-white rounded-2xl shadow-2xl w-full ${maxWidthClass} overflow-hidden fade-in`;
+            document.getElementById('app-modal-title').textContent = title;
+            document.getElementById('app-modal-body').innerHTML = bodyHtml;
+            document.getElementById('app-modal-footer').innerHTML = footerHtml;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('app-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar) return;
+            sidebar.classList.toggle('-translate-x-full');
+        }
+
+        function navigate(tabId) {
+            const roleCfg = ROLES[state.currentRole];
+            if (!roleCfg || !roleCfg.tabs.includes(tabId)) return;
+            state.currentTab = tabId;
+            const sidebar = document.getElementById('sidebar');
+            if (sidebar && window.innerWidth < 1024) {
+                sidebar.classList.add('-translate-x-full');
+            }
+            renderApp();
+        }
+
+        function showStaffLoginForm() {
+            document.getElementById('initial-choice-buttons')?.classList.add('hidden');
+            document.getElementById('staff-login-card')?.classList.remove('hidden');
+            document.getElementById('login-error')?.classList.add('hidden');
+            document.getElementById('login-username')?.focus();
+        }
+
+        function hideStaffLoginForm() {
+            document.getElementById('staff-login-card')?.classList.add('hidden');
+            document.getElementById('initial-choice-buttons')?.classList.remove('hidden');
+            document.getElementById('login-error')?.classList.add('hidden');
+        }
+
+        function openCustomerLoginScreen() {
+            const el = document.getElementById('client-login-screen');
+            if (!el) return;
+            document.getElementById('client-login-error')?.classList.add('hidden');
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+            document.getElementById('client-login-email')?.focus();
+        }
+
+        function closeCustomerLoginScreen() {
+            const el = document.getElementById('client-login-screen');
+            if (!el) return;
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+            document.getElementById('client-login-error')?.classList.add('hidden');
+        }
+
+        async function applyAuthenticatedSession(session, errorElId = 'login-error') {
+            const errEl = document.getElementById(errorElId);
+            const showErr = (msg) => {
+                if (errEl) {
+                    errEl.textContent = msg;
+                    errEl.classList.remove('hidden');
+                } else {
+                    showToast(msg, 'error');
+                }
+            };
+
+            const user = session?.user;
+            if (!user) {
+                state.currentUser = null;
+                state.currentRole = null;
+                renderApp();
+                return false;
+            }
+
+            const { data: profile, error: profErr } = await supabaseClient
+                .from('profiles')
+                .select('id, full_name, role, active, commission_pct, customer_id, must_change_password')
+                .eq('id', user.id)
+                .maybeSingle();
+
+            if (profErr) {
+                await supabaseClient.auth.signOut().catch(() => {});
+                state.currentUser = null;
+                state.currentRole = null;
+                showErr('Erro ao consultar perfil no servidor: ' + profErr.message);
+                renderApp();
+                return false;
+            }
+
+            if (!profile) {
+                await supabaseClient.auth.signOut().catch(() => {});
+                state.currentUser = null;
+                state.currentRole = null;
+                showErr('Acesso negado: usuário autenticado sem perfil cadastrado em profiles.');
+                renderApp();
+                return false;
+            }
+
+            if (!profile.active) {
+                await supabaseClient.auth.signOut().catch(() => {});
+                state.currentUser = null;
+                state.currentRole = null;
+                showErr('Acesso negado: seu perfil está inativo. Procure o Administrador.');
+                renderApp();
+                return false;
+            }
+
+            if (!ROLES[profile.role]) {
+                await supabaseClient.auth.signOut().catch(() => {});
+                state.currentUser = null;
+                state.currentRole = null;
+                showErr('Acesso negado: cargo inválido no perfil.');
+                renderApp();
+                return false;
+            }
+
+            state.currentUser = {
+                id: profile.id,
+                email: user.email,
+                name: profile.full_name,
+                role: profile.role,
+                commissionPct: Number(profile.commission_pct || 0),
+                customerId: profile.customer_id || null,
+                mustChangePassword: Boolean(profile.must_change_password)
+            };
+            state.currentRole = profile.role;
+
+            const allowedTabs = ROLES[profile.role].tabs;
+            if (!allowedTabs.includes(state.currentTab)) {
+                state.currentTab = allowedTabs[0];
+            }
+
+            renderApp();
+            return true;
+        }
+
+        async function signInWithSupabase(rawEmail, rawPassword, errorElId, btnId) {
+            const email = String(rawEmail || '').trim().toLowerCase();
+            const password = String(rawPassword || '');
+            const errEl = document.getElementById(errorElId);
+            const btn = document.getElementById(btnId);
+            const originalHtml = btn ? btn.innerHTML : '';
+
+            if (!email || !password) {
+                if (errEl) {
+                    errEl.textContent = 'Informe e-mail e senha.';
+                    errEl.classList.remove('hidden');
+                }
+                return;
+            }
+
+            if (errEl) errEl.classList.add('hidden');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Entrando...';
+            }
+
+            try {
+                const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+                if (error) {
+                    throw new Error(error.message === 'Invalid login credentials' ? 'E-mail ou senha inválidos.' : error.message);
+                }
+                await applyAuthenticatedSession(data.session, errorElId);
+            } catch (e) {
+                if (errEl) {
+                    errEl.textContent = e.message || 'Falha ao fazer login.';
+                    errEl.classList.remove('hidden');
+                }
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = originalHtml;
+                }
+            }
+        }
+
+        async function handleMandatoryPasswordChange() {
+            const newPassword = document.getElementById('mcp-new-password')?.value || '';
+            const confirmPassword = document.getElementById('mcp-confirm-password')?.value || '';
+            const errEl = document.getElementById('mcp-error');
+            const btn = document.getElementById('mcp-submit-btn');
+
+            if (newPassword.length < 8) {
+                if (errEl) { errEl.textContent = 'A nova senha deve ter pelo menos 8 caracteres.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+            if (newPassword !== confirmPassword) {
+                if (errEl) { errEl.textContent = 'As senhas não coincidem.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+
+            if (errEl) errEl.classList.add('hidden');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Salvando...'; }
+
+            try {
+                const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+                if (error) throw error;
+
+                // Limpa must_change_password via RPC security definer no servidor (só libera o painel se confirmar)
+                const { error: rpcErr } = await supabaseClient.rpc('clear_must_change_password');
+                if (rpcErr) {
+                    throw new Error('Senha alterada no Auth, mas falha ao confirmar no servidor (clear_must_change_password): ' + rpcErr.message);
+                }
+
+                state.currentUser.mustChangePassword = false;
+                document.getElementById('mcp-new-password').value = '';
+                document.getElementById('mcp-confirm-password').value = '';
+                showToast('Senha alterada com sucesso!');
+                renderApp();
+            } catch (e) {
+                if (errEl) {
+                    errEl.textContent = e.message || 'Erro ao atualizar senha.';
+                    errEl.classList.remove('hidden');
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = 'Salvar Nova Senha e Entrar'; }
+            }
+        }
+
+        function handleLogin() {
+            signInWithSupabase(
+                document.getElementById('login-username')?.value || '',
+                document.getElementById('login-password')?.value || '',
+                'login-error',
+                'login-submit-btn'
+            );
+        }
+
+        function handleClientLogin() {
+            signInWithSupabase(
+                document.getElementById('client-login-email')?.value || '',
+                document.getElementById('client-login-password')?.value || '',
+                'client-login-error',
+                'client-login-submit-btn'
+            );
+        }
+
+        async function handleLogout() {
+            try { await supabaseClient.auth.signOut(); } catch {}
+            state.currentUser = null;
+            state.currentRole = null;
+            state.profilesList = [];
+            ['login-username','login-password','client-login-email','client-login-password'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            renderApp();
+        }
+
+        // =========================================================================
+        // 3. RENDERIZAÇÃO PRINCIPAL
+        // =========================================================================
+        function renderApp() {
+            const loginScreen = document.getElementById('login-screen');
+            const clientLoginScreen = document.getElementById('client-login-screen');
+            const clientAppScreen = document.getElementById('client-app-screen');
+            const mcpScreen = document.getElementById('must-change-password-screen');
+
+            if (!state.currentUser || !state.currentRole || !ROLES[state.currentRole]) {
+                loginScreen?.classList.remove('hidden');
+                if (mcpScreen) { mcpScreen.classList.add('hidden'); mcpScreen.classList.remove('flex'); }
+                if (clientAppScreen) {
+                    clientAppScreen.classList.add('hidden');
+                    clientAppScreen.classList.remove('flex');
+                }
+                return;
+            }
+
+            loginScreen?.classList.add('hidden');
+            if (clientLoginScreen) {
+                clientLoginScreen.classList.add('hidden');
+                clientLoginScreen.classList.remove('flex');
+            }
+
+            if (state.currentUser.mustChangePassword) {
+                if (clientAppScreen) { clientAppScreen.classList.add('hidden'); clientAppScreen.classList.remove('flex'); }
+                if (mcpScreen) { mcpScreen.classList.remove('hidden'); mcpScreen.classList.add('flex'); }
+                return;
+            }
+            if (mcpScreen) { mcpScreen.classList.add('hidden'); mcpScreen.classList.remove('flex'); }
+
+            if (state.currentRole === 'REVENDEDOR') {
+                if (clientAppScreen) {
+                    clientAppScreen.classList.remove('hidden');
+                    clientAppScreen.classList.add('flex');
+                    renderClientAppScreen();
+                }
+                return;
+            }
+
+            if (clientAppScreen) {
+                clientAppScreen.classList.add('hidden');
+                clientAppScreen.classList.remove('flex');
+            }
+
+            const roleCfg = ROLES[state.currentRole];
+            document.getElementById('sidebar-user-name').textContent = state.currentUser.name || state.currentUser.email;
+            document.getElementById('role-discount-cap').textContent = roleCfg.discountCap + '%';
+            document.getElementById('role-badge-text').textContent = roleCfg.label;
+
+            const shiftBadge = document.getElementById('sidebar-shift-badge');
+            if (shiftBadge) {
+                shiftBadge.textContent = state.shift.isOpen ? 'ABERTO' : 'FECHADO';
+                shiftBadge.className = state.shift.isOpen
+                    ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400'
+                    : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400';
+            }
+
+            // Menu conforme cargo real
+            const nav = document.getElementById('sidebar-nav');
+            nav.innerHTML = MENU_ITEMS
+                .filter(m => roleCfg.tabs.includes(m.id))
+                .map(m => {
+                    const active = state.currentTab === m.id;
+                    return `
+                        <button onclick="navigate('${m.id}')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition ${active ? 'bg-brand-yellow text-black shadow' : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'}">
+                            <i class="fa-solid ${m.icon} w-5 text-center"></i>
+                            <span>${m.label}</span>
+                        </button>
+                    `;
+                }).join('');
+
+            const titles = {
+                dashboard:  ['Painel do Dono', 'Indicadores em tempo real do galpão'],
+                pdv:        ['Tiragem Rápida (PDV / Balcão)', 'Monte o pedido e envie ao caixa (sem fiado)'],
+                caixa:      ['Caixa & Controle de Turno', 'Recebimento (PIX / Dinheiro / Cartão) e fechamento'],
+                separacao:  ['Fila de Separação', 'Conferência item a item sem exibição de preços'],
+                entrega:    ['Entrega / Conferência Final', 'Valide o código de retirada para baixar estoque'],
+                clientes:   ['Clientes', 'Cadastro de bares e mercados (B2B)'],
+                produtos:   ['Produtos & Estoque', 'Embalagens de venda, localização e alertas'],
+                vendedores: ['Usuários & Equipe', 'Contas reais via Supabase Auth (Edge Function)'],
+                auditoria:  ['Segurança & Auditoria', 'Registro imutável de ações críticas']
+            };
+            const t = titles[state.currentTab] || ['2R BEBIDAS', ''];
+            document.getElementById('page-title').textContent = t[0];
+            document.getElementById('page-subtitle').textContent = t[1];
+
+            const main = document.getElementById('main-content');
+            main.innerHTML = '';
+
+            if ((state.currentRole === 'ADMIN' || state.currentRole === 'GERENTE') && !['vendedores', 'produtos', 'clientes'].includes(state.currentTab)) {
+                const banner = document.createElement('div');
+                banner.className = 'mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-2';
+                banner.innerHTML = `<i class="fa-solid fa-circle-info text-amber-600"></i><span><strong>Etapa 2 ativa:</strong> Login, Usuários, <strong>Produtos & Estoque</strong> e <strong>Clientes</strong> já estão ligados ao <strong>Supabase</strong>. Pedidos, Caixa e Separação serão ligados na próxima etapa.</span>`;
+                main.appendChild(banner);
+            }
+
+            const viewRoot = document.createElement('div');
+            main.appendChild(viewRoot);
+
+            const views = {
+                dashboard: renderDashboard,
+                pdv: renderPlaceholderView('Tiragem Rápida (PDV)', 'fa-cart-shopping', 'Nesta etapa os pedidos ainda não estão migrados para o servidor. A criação transacional via create_order (reserva de 4h) será ligada na Etapa 3.'),
+                caixa: renderPlaceholderView('Caixa & Controle de Turno', 'fa-cash-register', 'Somente PIX, DINHEIRO e CARTAO confirmados no balcão (sem fiado/boleto). A integração com as RPCs de caixa será ligada na Etapa 3.'),
+                separacao: renderPlaceholderView('Fila de Separação', 'fa-boxes-packing', 'O Separador lê apenas EM_SEPARACAO e PRONTO_ENTREGA sem preços, descontos ou comissões. Integração via RPC na Etapa 3.'),
+                entrega: renderPlaceholderView('Entrega / Conferência Final', 'fa-qrcode', 'Validação de código de retirada de uso único e baixa definitiva de estoque. Integração via RPC na Etapa 3.'),
+                clientes: renderClientes,
+                produtos: renderProdutos,
+                vendedores: renderVendedores,
+                auditoria: renderPlaceholderView('Segurança & Auditoria', 'fa-shield-halved', 'Logs imutáveis protegidos no Supabase (UPDATE e DELETE bloqueados para todos os cargos).')
+            };
+
+            if (typeof views[state.currentTab] === 'function') {
+                views[state.currentTab](viewRoot);
+            }
+        }
+
+        function renderClientAppScreen() {
+            const userEl = document.getElementById('client-app-user');
+            if (userEl) userEl.textContent = state.currentUser?.name || state.currentUser?.email || 'Cliente';
+            const body = document.getElementById('client-app-body');
+            if (!body) return;
+            body.innerHTML = `
+                <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm text-center space-y-3">
+                    <div class="w-14 h-14 rounded-2xl bg-brand-yellow text-black flex items-center justify-center text-2xl mx-auto">
+                        <i class="fa-solid fa-store"></i>
+                    </div>
+                    <h3 class="font-black text-lg text-brand-dark">Bem-vindo, ${escapeHtml(state.currentUser?.name || 'Cliente')}!</h3>
+                    <p class="text-xs text-slate-600">Seu acesso via <strong>Supabase Auth</strong> está ativo com cargo <strong>Cliente</strong>.</p>
+                    <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                        O catálogo e o envio de pedidos com reserva de 4 horas serão ligados ao servidor na próxima etapa.
+                    </p>
+                </div>
+            `;
+        }
+
+        function renderPlaceholderView(title, icon, desc) {
+            return function(container) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center max-w-xl mx-auto fade-in">
+                        <div class="w-14 h-14 rounded-2xl bg-brand-yellow/20 text-brand-dark flex items-center justify-center text-2xl mx-auto mb-3">
+                            <i class="fa-solid ${icon}"></i>
+                        </div>
+                        <h3 class="font-black text-lg text-brand-dark mb-2">${title}</h3>
+                        <p class="text-sm text-slate-600">${desc}</p>
+                    </div>
+                `;
+            };
+        }
+
+        function renderDashboard(container) {
+            container.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 fade-in">
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                        <p class="text-xs font-bold uppercase text-slate-500">Vendas Hoje (Demo)</p>
+                        <p class="text-2xl font-black text-brand-dark mt-1">${fmtBRL(0)}</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                        <p class="text-xs font-bold uppercase text-slate-500">Aguardando Pagamento</p>
+                        <p class="text-2xl font-black text-amber-600 mt-1">0</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                        <p class="text-xs font-bold uppercase text-slate-500">Em Separação</p>
+                        <p class="text-2xl font-black text-blue-600 mt-1">0</p>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                        <p class="text-xs font-bold uppercase text-slate-500">Pronto p/ Retirada</p>
+                        <p class="text-2xl font-black text-emerald-600 mt-1">0</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        // =========================================================================
+        // 4. USUÁRIOS & EQUIPE (SUPABASE PROFILES + EDGE FUNCTION)
+        // =========================================================================
+        function renderVendedores(container) {
+            const canCreate = state.currentRole === 'ADMIN' || state.currentRole === 'GERENTE';
+            container.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden fade-in">
+                    <div class="px-5 py-4 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-bold text-sm text-brand-dark">Usuários & Equipe (<span id="profiles-count">0</span>)</h3>
+                            <p class="text-[11px] text-slate-500">Contas reais gerenciadas pelo Supabase Auth e pela Edge Function create-user-account.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="loadProfilesFromServer()" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs"><i class="fa-solid fa-rotate mr-1"></i>Atualizar</button>
+                            ${canCreate ? `<button onclick="openSellerModal()" class="px-3 py-2 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-xs">+ Novo Usuário</button>` : ''}
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-100 text-xs uppercase text-slate-500">
+                                <tr>
+                                    <th class="px-4 py-3">Nome Completo</th>
+                                    <th class="px-4 py-3">Cargo</th>
+                                    <th class="px-4 py-3 text-right">Comissão</th>
+                                    <th class="px-4 py-3 text-center">Status</th>
+                                    <th class="px-4 py-3">ID</th>
+                                </tr>
+                            </thead>
+                            <tbody id="profiles-table-body" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+            loadProfilesFromServer();
+        }
+
+        async function loadProfilesFromServer() {
+            const { data, error } = await supabaseClient
+                .from('profiles')
+                .select('id, full_name, role, active, commission_pct, customer_id, must_change_password, created_at')
+                .order('created_at', { ascending: false });
+            if (error) {
+                showToast('Erro ao carregar perfis: ' + error.message, 'error');
+                return;
+            }
+            state.profilesList = data || [];
+            const tbody = document.getElementById('profiles-table-body');
+            const countEl = document.getElementById('profiles-count');
+            if (countEl) countEl.textContent = state.profilesList.length;
+            if (!tbody) return;
+            tbody.innerHTML = state.profilesList.length === 0
+                ? `<tr><td colspan="5" class="px-4 py-8 text-center text-xs text-slate-400">Nenhum perfil encontrado.</td></tr>`
+                : state.profilesList.map(p => `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3 font-bold text-brand-dark">${escapeHtml(p.full_name)}</td>
+                        <td class="px-4 py-3"><span class="px-2 py-0.5 rounded bg-slate-200 text-slate-800 text-[10px] font-bold uppercase">${escapeHtml(p.role)}</span></td>
+                        <td class="px-4 py-3 text-right font-bold text-emerald-700">${p.role === 'VENDEDOR' ? (Number(p.commission_pct || 0) + '%') : '-'}</td>
+                        <td class="px-4 py-3 text-center">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">${p.active ? 'ATIVO' : 'INATIVO'}</span>
+                        </td>
+                        <td class="px-4 py-3 text-xs text-slate-500 font-mono">${escapeHtml(p.id.slice(0, 8))}...</td>
+                    </tr>
+                `).join('');
+        }
+        async function openSellerModal() {
+            if (state.currentRole !== 'ADMIN' && state.currentRole !== 'GERENTE') {
+                showToast('Apenas Administrador ou Gerente podem criar usuários.', 'error');
+                return;
+            }
+            // Carrega clientes e perfis atualizados para o seletor de REVENDEDOR sem login vinculado
+            const [custRes, profRes] = await Promise.all([
+                supabaseClient.from('customers').select('id, name, doc, active').eq('active', true).order('name'),
+                supabaseClient.from('profiles').select('id, customer_id').not('customer_id', 'is', null)
+            ]);
+            const linkedIds = new Set((profRes.data || []).map(p => p.customer_id));
+            const availableCustomers = (custRes.data || []).filter(c => !linkedIds.has(c.id));
+
+            const customerOptions = availableCustomers.length === 0
+                ? `<option value="">Nenhum cliente ativo sem login vinculado</option>`
+                : `<option value="">Selecione o cliente...</option>` + availableCustomers.map(c =>
+                    `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.doc)})</option>`
+                  ).join('');
+
+            const isAdmin = state.currentRole === 'ADMIN';
+            openModal('Criar Novo Usuário (Supabase)', `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="text-xs font-bold uppercase text-slate-500">Nome Completo</label>
+                        <input id="sl-name" placeholder="Ex.: Carlos Silva" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="text-xs font-bold uppercase text-slate-500">E-mail de Login</label>
+                        <input id="sl-email" type="email" placeholder="carlos@2rbebidas.com" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Cargo</label>
+                        <select id="sl-role" onchange="toggleNewUserFields()" class="w-full px-3 py-2 rounded-xl border text-sm font-semibold">
+                            <option value="VENDEDOR">Vendedor</option>
+                            <option value="CAIXA">Caixa</option>
+                            <option value="SEPARADOR">Separador</option>
+                            <option value="REVENDEDOR">Cliente</option>
+                            ${isAdmin ? `<option value="GERENTE">Gerente</option><option value="ADMIN">Administrador</option>` : ''}
+                        </select>
+                    </div>
+                    <div id="sl-comm-wrap">
+                        <label class="text-xs font-bold uppercase text-slate-500">Comissão (%)</label>
+                        <input id="sl-comm" type="number" step="0.5" min="0" max="100" value="3" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div id="sl-customer-wrap" class="sm:col-span-2 hidden">
+                        <label class="text-xs font-bold uppercase text-slate-500">Cliente (ativo sem login vinculado)</label>
+                        <select id="sl-customer-id" class="w-full px-3 py-2 rounded-xl border text-sm font-semibold">
+                            ${customerOptions}
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2 p-3 rounded-xl bg-slate-50 border text-xs text-slate-600">
+                        <i class="fa-solid fa-key text-amber-600 mr-1"></i>Uma <strong>senha inicial aleatória</strong> será gerada no servidor e exibida <strong>uma única vez</strong>.
+                    </div>
+                    <p id="sl-error" class="sm:col-span-2 text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                </div>
+            `, `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
+                <button id="sl-submit-btn" onclick="saveSeller()" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Criar Conta</button>
+            `, 'max-w-lg');
+        }
+
+        function toggleNewUserFields() {
+            const role = document.getElementById('sl-role')?.value;
+            document.getElementById('sl-comm-wrap')?.classList.toggle('hidden', role !== 'VENDEDOR');
+            document.getElementById('sl-customer-wrap')?.classList.toggle('hidden', role !== 'REVENDEDOR');
+        }
+
+        async function saveSeller() {
+            const full_name = (document.getElementById('sl-name')?.value || '').trim();
+            const email = (document.getElementById('sl-email')?.value || '').trim().toLowerCase();
+            const role = document.getElementById('sl-role')?.value || 'VENDEDOR';
+            const commission_pct = role === 'VENDEDOR' ? (parseFloat(document.getElementById('sl-comm')?.value) || 0) : 0;
+            const customer_id = role === 'REVENDEDOR' ? ((document.getElementById('sl-customer-id')?.value || '').trim() || null) : null;
+            const errEl = document.getElementById('sl-error');
+            const btn = document.getElementById('sl-submit-btn');
+
+            if (!full_name || !email) {
+                if (errEl) { errEl.textContent = 'Preencha nome completo e e-mail.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+            if (role === 'REVENDEDOR' && !customer_id) {
+                if (errEl) { errEl.textContent = 'Selecione um cliente ativo ainda sem login vinculado.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+
+            if (errEl) errEl.classList.add('hidden');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Criando...'; }
+
+            try {
+                const { data: sessionData } = await supabaseClient.auth.getSession();
+                const accessToken = sessionData?.session?.access_token;
+                if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
+
+                const resp = await fetch(`${SUPABASE_URL}/functions/v1/create-user-account`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${accessToken}`,
+                        'apikey': SUPABASE_ANON_KEY
+                    },
+                    body: JSON.stringify({ email, full_name, role, commission_pct, customer_id })
+                });
+
+                const result = await resp.json().catch(() => ({}));
+                if (!resp.ok) throw new Error(result.error || `Erro HTTP ${resp.status}`);
+
+                loadProfilesFromServer();
+                openModal('Conta Criada — Anote a Senha Inicial', `
+                    <div class="space-y-4">
+                        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
+                            <i class="fa-solid fa-circle-check mr-1"></i>Usuário <strong>${escapeHtml(full_name)}</strong> criado com cargo <strong>${escapeHtml(result.role)}</strong>.
+                        </div>
+                        <div class="space-y-2 text-sm">
+                            <p><span class="text-slate-500 font-semibold">E-mail:</span> <strong class="font-mono">${escapeHtml(result.email)}</strong></p>
+                            <div class="p-4 rounded-xl bg-brand-dark text-center border-2 border-brand-yellow">
+                                <p class="text-[11px] uppercase font-bold text-brand-yellow mb-1">Senha Inicial (exibida uma única vez)</p>
+                                <p class="text-2xl font-black text-white font-mono tracking-wider select-all">${escapeHtml(result.initial_password)}</p>
+                            </div>
+                        </div>
+                        <p class="text-xs text-red-700 font-bold">
+                            <i class="fa-solid fa-triangle-exclamation mr-1"></i>Repasse esta senha ao usuário agora. Ela não será exibida novamente.
+                        </p>
+                    </div>
+                `, `
+                    <button onclick="closeModal()" class="px-5 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Já anotei, fechar</button>
+                `, 'max-w-md');
+            } catch (e) {
+                if (errEl) {
+                    errEl.textContent = e.message || 'Erro ao criar conta.';
+                    errEl.classList.remove('hidden');
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = 'Criar Conta'; }
+            }
+        }
+
+        // =========================================================================
+        // 5. PRODUTOS & ESTOQUE (SUPABASE)
+        // =========================================================================
+        function canManageCatalog() {
+            return state.currentRole === 'ADMIN' || state.currentRole === 'GERENTE';
+        }
+
+        async function loadCatalogFromServer() {
+            const tbody = document.getElementById('products-table-body');
+            if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-xs text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Carregando produtos do servidor...</td></tr>`;
+
+            const [catRes, prodRes, priceRes] = await Promise.all([
+                supabaseClient.from('categories').select('id, name').order('name'),
+                supabaseClient.from('products').select('id, code, barcode, name, category_id, base_unit, stock_base, reserved_base, min_stock, location, returnable, active').order('name'),
+                supabaseClient.from('product_prices').select('id, product_id, price_table, unit_name, factor, price').order('unit_name')
+            ]);
+
+            if (catRes.error) showToast('Erro ao carregar categorias: ' + catRes.error.message, 'error');
+            if (prodRes.error) showToast('Erro ao carregar produtos: ' + prodRes.error.message, 'error');
+            if (priceRes.error) showToast('Erro ao carregar preços: ' + priceRes.error.message, 'error');
+
+            state.categories = catRes.data || [];
+            state.products = prodRes.data || [];
+            state.productPrices = priceRes.data || [];
+
+            // Atualiza seletor de categorias no filtro
+            const catSelect = document.getElementById('prod-filter-cat');
+            if (catSelect) {
+                const currentVal = state.productCategoryFilter || '';
+                catSelect.innerHTML = `<option value="">Todas as categorias</option>` +
+                    state.categories.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === currentVal ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+            }
+            renderProductsTable();
+        }
+
+        function renderProductsTable() {
+            const tbody = document.getElementById('products-table-body');
+            const countEl = document.getElementById('products-count');
+            if (!tbody) return;
+
+            const q = (state.productSearch || '').trim().toLowerCase();
+            const catId = state.productCategoryFilter || '';
+            const catMap = Object.fromEntries(state.categories.map(c => [c.id, c.name]));
+
+            const filtered = state.products.filter(p => {
+                const matchCat = !catId || p.category_id === catId;
+                const matchText = !q ||
+                    (p.name || '').toLowerCase().includes(q) ||
+                    (p.code || '').toLowerCase().includes(q) ||
+                    (p.barcode || '').toLowerCase().includes(q) ||
+                    (p.location || '').toLowerCase().includes(q);
+                return matchCat && matchText;
+            });
+
+            if (countEl) countEl.textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="7" class="px-4 py-10 text-center space-y-3">
+                            <p class="text-sm font-bold text-slate-500">Nenhum produto encontrado.</p>
+                            ${canManageCatalog() ? `<button onclick="openProductModal()" class="px-4 py-2 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-xs">+ Cadastrar Primeiro Produto</button>` : ''}
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            const canEdit = canManageCatalog();
+            tbody.innerHTML = filtered.map(p => {
+                const avail = Number(p.stock_base || 0) - Number(p.reserved_base || 0);
+                const prices = state.productPrices.filter(pr => pr.product_id === p.id);
+                const pricesSummary = prices.length === 0
+                    ? `<span class="text-[11px] text-amber-600 font-semibold">Sem embalagem/preço</span>`
+                    : prices.map(pr => `<div class="text-[11px] whitespace-nowrap"><span class="font-bold text-slate-700">${escapeHtml(pr.unit_name)}</span> (x${pr.factor}) — <span class="font-black text-emerald-700">${fmtBRL(pr.price)}</span> <span class="text-slate-400">[${escapeHtml(pr.price_table)}]</span></div>`).join('');
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3">
+                            <div class="font-bold text-brand-dark">${escapeHtml(p.name)}</div>
+                            <div class="text-[11px] text-slate-500 font-mono">${escapeHtml(p.code)} ${p.barcode ? '• ' + escapeHtml(p.barcode) : ''}</div>
+                        </td>
+                        <td class="px-4 py-3 text-xs font-semibold text-slate-600">${escapeHtml(catMap[p.category_id] || 'Sem categoria')}</td>
+                        <td class="px-4 py-3 text-xs font-semibold text-slate-600">${escapeHtml(p.location || '-')}</td>
+                        <td class="px-4 py-3">${pricesSummary}</td>
+                        <td class="px-4 py-3 text-right text-xs">
+                            <div><span class="text-slate-500">Físico:</span> <strong>${p.stock_base} ${escapeHtml(p.base_unit)}</strong></div>
+                            <div><span class="text-amber-600">Reserv.:</span> <strong>${p.reserved_base}</strong></div>
+                            <div><span class="text-emerald-700">Disp.:</span> <strong class="text-emerald-700">${avail}</strong></div>
+                        </td>
+                        <td class="px-4 py-3 text-center">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">${p.active ? 'ATIVO' : 'INATIVO'}</span>
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                            ${canEdit ? `
+                                <button onclick="openProductPricesModal('${escapeHtml(p.id)}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold" title="Embalagens e Preços"><i class="fa-solid fa-tags mr-1"></i>Preços</button>
+                                <button onclick="openStockAdjustModal('${escapeHtml(p.id)}')" class="px-2.5 py-1.5 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-800 text-[11px] font-bold" title="Entrada / Ajuste de Estoque"><i class="fa-solid fa-boxes-stacked mr-1"></i>Estoque</button>
+                                <button onclick="openProductModal('${escapeHtml(p.id)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold">Editar</button>
+                                <button onclick="openDeleteProductModal('${escapeHtml(p.id)}')" class="px-2.5 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 text-[11px] font-bold" title="Excluir Produto"><i class="fa-solid fa-trash mr-1"></i>Excluir</button>
+                            ` : `<span class="text-[11px] text-slate-400">Consulta</span>`}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderProdutos(container) {
+            const canEdit = canManageCatalog();
+            container.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden fade-in">
+                    <div class="px-5 py-4 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-bold text-sm text-brand-dark">Produtos & Estoque (<span id="products-count">0</span>)</h3>
+                            <p class="text-[11px] text-slate-500">Produto novo nasce com estoque zero. Entradas e ajustes passam exclusivamente pela RPC auditada.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input id="prod-search" type="search" value="${escapeHtml(state.productSearch)}" placeholder="Buscar nome, código, local..." class="px-3 py-2 rounded-xl border text-xs w-48 sm:w-56" oninput="state.productSearch=this.value; renderProductsTable()">
+                            <select id="prod-filter-cat" class="px-3 py-2 rounded-xl border text-xs font-semibold" onchange="state.productCategoryFilter=this.value; renderProductsTable()">
+                                <option value="">Todas as categorias</option>
+                            </select>
+                            <button onclick="loadCatalogFromServer()" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs"><i class="fa-solid fa-rotate mr-1"></i>Atualizar</button>
+                            ${canEdit ? `<button onclick="openCategoryModal()" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs">+ Categoria</button>` : ''}
+                            ${canEdit ? `<button onclick="openProductModal()" class="px-3 py-2 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-xs">+ Novo Produto</button>` : ''}
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-100 text-xs uppercase text-slate-500">
+                                <tr>
+                                    <th class="px-4 py-3">Produto / Código</th>
+                                    <th class="px-4 py-3">Categoria</th>
+                                    <th class="px-4 py-3">Local</th>
+                                    <th class="px-4 py-3">Embalagens & Preços</th>
+                                    <th class="px-4 py-3 text-right">Estoque</th>
+                                    <th class="px-4 py-3 text-center">Status</th>
+                                    <th class="px-4 py-3 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="products-table-body" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+            loadCatalogFromServer();
+        }
+
+        function openCategoryModal() {
+            if (!canManageCatalog()) return;
+            openModal('Nova Categoria', `
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Nome da Categoria</label>
+                        <input id="cat-name" placeholder="Ex.: Cervejas" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <p id="cat-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                </div>
+            `, `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
+                <button onclick="saveCategory()" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Salvar</button>
+            `);
+        }
+
+        async function saveCategory() {
+            const name = (document.getElementById('cat-name')?.value || '').trim();
+            const errEl = document.getElementById('cat-error');
+            if (!name) {
+                if (errEl) { errEl.textContent = 'Informe o nome da categoria.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+            const { error } = await supabaseClient.from('categories').insert({ name });
+            if (error) {
+                if (errEl) { errEl.textContent = error.message; errEl.classList.remove('hidden'); }
+                return;
+            }
+            showToast('Categoria cadastrada!');
+            closeModal();
+            loadCatalogFromServer();
+        }
+
+        function openProductModal(productId = null) {
+            if (!canManageCatalog()) {
+                showToast('Apenas Administrador ou Gerente podem editar produtos.', 'error');
+                return;
+            }
+            const p = productId ? state.products.find(x => x.id === productId) : null;
+
+            // Modo edição mantém o comportamento focado apenas nos dados do produto
+            if (p) {
+                const catOptions = `<option value="">Sem categoria</option>` + state.categories.map(c =>
+                    `<option value="${escapeHtml(c.id)}" ${p.category_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+                ).join('');
+
+                openModal('Editar Produto', `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="text-xs font-bold uppercase text-slate-500">Nome do Produto *</label>
+                            <input id="pr-name" value="${escapeHtml(p.name || '')}" placeholder="Ex.: Cerveja Pilsen 350ml" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Código Interno *</label>
+                            <input id="pr-code" value="${escapeHtml(p.code || '')}" placeholder="Ex.: CRV-350" class="w-full px-3 py-2 rounded-xl border text-sm font-mono">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Código de Barras</label>
+                            <input id="pr-barcode" value="${escapeHtml(p.barcode || '')}" placeholder="Opcional" class="w-full px-3 py-2 rounded-xl border text-sm font-mono">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Categoria</label>
+                            <select id="pr-category" class="w-full px-3 py-2 rounded-xl border text-sm">${catOptions}</select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Unidade-base *</label>
+                            <input id="pr-base-unit" value="${escapeHtml(p.base_unit || 'Un')}" placeholder="Ex.: Un, Cx, Fardo, Kg, L" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Localização no Galpão</label>
+                            <input id="pr-location" value="${escapeHtml(p.location || '-')}" placeholder="Ex.: Rua A - Nível 1" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Estoque Mínimo</label>
+                            <input id="pr-min-stock" type="number" min="0" value="${Number(p.min_stock ?? 0)}" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        </div>
+                        <div class="flex items-center gap-2 pt-2">
+                            <input id="pr-returnable" type="checkbox" ${p.returnable ? 'checked' : ''} class="w-4 h-4">
+                            <label for="pr-returnable" class="text-xs font-bold text-slate-700">Embalagem Retornável</label>
+                        </div>
+                        <div class="flex items-center gap-2 pt-2">
+                            <input id="pr-active" type="checkbox" ${p.active ? 'checked' : ''} class="w-4 h-4">
+                            <label for="pr-active" class="text-xs font-bold text-slate-700">Produto Ativo</label>
+                        </div>
+                        <p id="pr-error" class="sm:col-span-2 text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                    </div>
+                `, `
+                    <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
+                    <button onclick="saveProduct('${escapeHtml(p.id)}')" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Salvar Produto</button>
+                `, 'max-w-lg');
+                return;
+            }
+
+            // Modo "+ Novo Produto": cadastro completo em uma tela só, na ordem definida
+            const hasCategories = state.categories.length > 0;
+            const catOptions = hasCategories
+                ? `<option value="">Selecione uma categoria...</option>` + state.categories.map(c =>
+                    `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`
+                  ).join('')
+                : `<option value="">Nenhuma categoria cadastrada</option>`;
+
+            openModal('Novo Produto', `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    ${!hasCategories ? `
+                        <div class="sm:col-span-2 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center justify-between gap-2">
+                            <span><i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1"></i>Nenhuma categoria cadastrada. Crie uma categoria antes de salvar o produto.</span>
+                            <button type="button" onclick="openCategoryModal()" class="px-2.5 py-1 rounded-lg bg-amber-500 text-black font-black text-[11px] shrink-0">+ Categoria</button>
+                        </div>
+                    ` : ''}
+                    <div class="sm:col-span-2">
+                        <label class="text-xs font-bold uppercase text-slate-500">1. Nome do produto *</label>
+                        <input id="pr-name" placeholder="Ex.: Cerveja Teste 350ml" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">2. Código (opcional)</label>
+                        <input id="pr-code" placeholder="Gerado automaticamente se vazio" class="w-full px-3 py-2 rounded-xl border text-sm font-mono">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">3. Categoria *</label>
+                        <select id="pr-category" class="w-full px-3 py-2 rounded-xl border text-sm font-semibold">${catOptions}</select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">4. Unidade-base *</label>
+                        <input id="pr-base-unit" value="Un" placeholder="Ex.: Un, Cx, Fardo, Kg, L" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">5. Estoque inicial (em unidades-base) *</label>
+                        <input id="pr-initial-stock" type="number" min="0" step="1" value="0" placeholder="0" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">6. Embalagem de venda *</label>
+                        <input id="pr-unit-name" placeholder="Ex.: Caixa c/12, Fardo c/6, Unidade" class="w-full px-3 py-2 rounded-xl border text-sm" oninput="if(this.value.trim().toLowerCase()==='unidade'){document.getElementById('pr-factor').value='1';}">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">7. Fator de conversão *</label>
+                        <input id="pr-factor" type="number" min="1" step="1" value="1" placeholder="Ex.: 12" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">8. Tabela de preço *</label>
+                        <select id="pr-price-table" class="w-full px-3 py-2 rounded-xl border text-sm font-semibold">
+                            <option value="Atacado" selected>Atacado</option>
+                            <option value="Varejo">Varejo</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">9. Preço da embalagem (R$) *</label>
+                        <input id="pr-price" type="text" inputmode="decimal" placeholder="Ex.: 36,00" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">10. Localização no galpão</label>
+                        <input id="pr-location" value="-" placeholder="Ex.: Rua A - Nível 1" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div class="flex items-center gap-2 pt-5">
+                        <input id="pr-active" type="checkbox" checked class="w-4 h-4">
+                        <label for="pr-active" class="text-xs font-bold text-slate-700">Produto Ativo</label>
+                    </div>
+                    <p id="pr-error" class="sm:col-span-2 text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                </div>
+            `, `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
+                <button id="pr-submit-btn" onclick="saveProduct(null)" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Salvar Produto</button>
+            `, 'max-w-lg');
+        }
+
+        async function saveProduct(productId) {
+            const errEl = document.getElementById('pr-error');
+            const showFormErr = (msg) => {
+                if (errEl) {
+                    errEl.textContent = msg;
+                    errEl.classList.remove('hidden');
+                } else {
+                    showToast(msg, 'error');
+                }
+            };
+            if (errEl) errEl.classList.add('hidden');
+
+            const name = (document.getElementById('pr-name')?.value || '').trim();
+            const rawCode = (document.getElementById('pr-code')?.value || '').trim();
+            const category_id = (document.getElementById('pr-category')?.value || '').trim() || null;
+            const base_unit = (document.getElementById('pr-base-unit')?.value || '').trim();
+            const location = (document.getElementById('pr-location')?.value || '-').trim() || '-';
+            const active = !!document.getElementById('pr-active')?.checked;
+
+            // Fluxo de edição (inalterado)
+            if (productId) {
+                const barcode = (document.getElementById('pr-barcode')?.value || '').trim() || null;
+                const min_stock = Math.max(0, parseInt(document.getElementById('pr-min-stock')?.value, 10) || 0);
+                const returnable = !!document.getElementById('pr-returnable')?.checked;
+                if (!name || !rawCode || !base_unit) {
+                    showFormErr('Preencha nome, código interno e unidade-base.');
+                    return;
+                }
+                const { error } = await supabaseClient
+                    .from('products')
+                    .update({ name, code: rawCode, barcode, category_id, base_unit, location, min_stock, returnable, active })
+                    .eq('id', productId);
+                if (error) { showFormErr(error.message); return; }
+                showToast('Produto atualizado!');
+                closeModal();
+                loadCatalogFromServer();
+                return;
+            }
+
+            // Fluxo "+ Novo Produto" em uma tela só
+            const rawInitialStock = (document.getElementById('pr-initial-stock')?.value || '').trim();
+            const unit_name = (document.getElementById('pr-unit-name')?.value || '').trim();
+            const rawFactor = (document.getElementById('pr-factor')?.value || '').trim();
+            const price_table = (document.getElementById('pr-price-table')?.value || 'Atacado').trim();
+            const rawPrice = (document.getElementById('pr-price')?.value || '').trim().replace(',', '.');
+
+            // Validações antes de chamar o servidor
+            if (!name) {
+                showFormErr('Informe o nome do produto.');
+                return;
+            }
+            if (!category_id) {
+                showFormErr('Selecione uma categoria. Se não houver nenhuma, crie a categoria antes.');
+                return;
+            }
+            if (!base_unit) {
+                showFormErr('Informe a unidade-base (Un, Cx, Fardo, Kg, L etc.).');
+                return;
+            }
+            if (rawInitialStock === '' || !/^\d+$/.test(rawInitialStock)) {
+                showFormErr('Estoque inicial deve ser um número inteiro maior ou igual a 0.');
+                return;
+            }
+            const initialStock = Number(rawInitialStock);
+            if (!Number.isInteger(initialStock) || initialStock < 0) {
+                showFormErr('Estoque inicial deve ser um número inteiro maior ou igual a 0.');
+                return;
+            }
+            if (!unit_name) {
+                showFormErr('Informe a embalagem de venda (ex.: Caixa c/12, Unidade).');
+                return;
+            }
+            if (rawFactor === '' || !/^\d+$/.test(rawFactor) || Number(rawFactor) < 1) {
+                showFormErr('Fator de conversão deve ser um número inteiro maior ou igual a 1.');
+                return;
+            }
+            const factor = Number(rawFactor);
+            const price = Number(rawPrice);
+            if (rawPrice === '' || !Number.isFinite(price) || price <= 0) {
+                showFormErr('Preço da embalagem deve ser maior que zero (aceita vírgula decimal, ex.: 36,00).');
+                return;
+            }
+
+            const code = rawCode || `PRD-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+            const btn = document.getElementById('pr-submit-btn');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Salvando...';
+            }
+
+            // a) Cria o produto com estoque físico e reservado zerados
+            const { data: createdProduct, error: prodErr } = await supabaseClient
+                .from('products')
+                .insert({
+                    name,
+                    code,
+                    category_id,
+                    base_unit,
+                    location,
+                    active,
+                    stock_base: 0,
+                    reserved_base: 0
+                })
+                .select('id, name')
+                .single();
+
+            if (prodErr || !createdProduct) {
+                if (btn) { btn.disabled = false; btn.innerHTML = 'Salvar Produto'; }
+                showFormErr('Erro ao criar produto: ' + (prodErr?.message || 'resposta vazia do servidor.'));
+                return;
+            }
+
+            // b) Grava a embalagem/preço em product_prices
+            const { error: priceErr } = await supabaseClient
+                .from('product_prices')
+                .insert({
+                    product_id: createdProduct.id,
+                    price_table,
+                    unit_name,
+                    factor,
+                    price
+                });
+
+            if (priceErr) {
+                await loadCatalogFromServer();
+                if (btn) { btn.disabled = false; btn.innerHTML = 'Salvar Produto'; }
+                showFormErr(`Produto "${createdProduct.name}" criado, mas o preço não salvou: ${priceErr.message}. Complete pelo botão Preços${initialStock > 0 ? ' e lance o estoque inicial pelo botão Estoque' : ''}.`);
+                return;
+            }
+
+            // c) Se estoque inicial > 0, dá entrada pela RPC adjust_product_stock
+            if (initialStock > 0) {
+                const { error: stockErr } = await supabaseClient.rpc('adjust_product_stock', {
+                    p_product_id: createdProduct.id,
+                    p_delta_base: initialStock,
+                    p_movement_type: 'ENTRADA',
+                    p_reason: 'Estoque inicial do cadastro'
+                });
+
+                if (stockErr) {
+                    await loadCatalogFromServer();
+                    if (btn) { btn.disabled = false; btn.innerHTML = 'Salvar Produto'; }
+                    showFormErr(`Produto "${createdProduct.name}" e preço salvos, mas o estoque inicial não foi lançado: ${stockErr.message}. Complete pelo botão Estoque.`);
+                    return;
+                }
+            }
+
+            // d) Recarrega a lista e confirma
+            showToast(
+                initialStock > 0
+                    ? `Produto "${createdProduct.name}" cadastrado com preço e estoque inicial de ${initialStock} ${base_unit}!`
+                    : `Produto "${createdProduct.name}" cadastrado com preço (estoque inicial 0)!`
+            );
+            closeModal();
+            await loadCatalogFromServer();
+        }
+
+        function openProductPricesModal(productId) {
+            if (!canManageCatalog()) return;
+            const p = state.products.find(x => x.id === productId);
+            if (!p) return;
+            const prices = state.productPrices.filter(pr => pr.product_id === productId);
+
+            const rows = prices.length === 0
+                ? `<p class="text-xs text-slate-400 text-center py-3">Nenhuma embalagem cadastrada ainda.</p>`
+                : prices.map(pr => `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border text-xs">
+                        <div>
+                            <strong class="text-brand-dark">${escapeHtml(pr.unit_name)}</strong>
+                            <span class="text-slate-500"> (fator ${pr.factor}) • Tabela: <strong>${escapeHtml(pr.price_table)}</strong></span>
+                            <div class="font-black text-emerald-700">${fmtBRL(pr.price)}</div>
+                        </div>
+                        <button onclick="deleteProductPrice('${escapeHtml(pr.id)}', '${escapeHtml(productId)}')" class="px-2 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold text-[11px]">Excluir</button>
+                    </div>
+                `).join('');
+
+            openModal(`Embalagens & Preços — ${p.name}`, `
+                <div class="space-y-4">
+                    <div class="space-y-2">${rows}</div>
+                    <div class="border-t pt-3 space-y-3">
+                        <p class="text-xs font-black uppercase text-slate-600">Adicionar / Atualizar Embalagem</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-[11px] font-bold uppercase text-slate-500">Embalagem</label>
+                                <input id="pp-unit" placeholder="Ex.: Caixa c/12" class="w-full px-3 py-2 rounded-xl border text-xs">
+                            </div>
+                            <div>
+                                <label class="text-[11px] font-bold uppercase text-slate-500">Fator conversão</label>
+                                <input id="pp-factor" type="number" min="1" value="12" class="w-full px-3 py-2 rounded-xl border text-xs">
+                            </div>
+                            <div>
+                                <label class="text-[11px] font-bold uppercase text-slate-500">Tabela</label>
+                                <input id="pp-table" value="Atacado" class="w-full px-3 py-2 rounded-xl border text-xs">
+                            </div>
+                            <div>
+                                <label class="text-[11px] font-bold uppercase text-slate-500">Preço (R$)</label>
+                                <input id="pp-price" type="number" step="0.01" min="0" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border text-xs">
+                            </div>
+                        </div>
+                        <p id="pp-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2 hidden"></p>
+                    </div>
+                </div>
+            `, `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Fechar</button>
+                <button onclick="saveProductPrice('${escapeHtml(productId)}')" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Adicionar Preço</button>
+            `, 'max-w-lg');
+        }
+
+        async function saveProductPrice(productId) {
+            const unit_name = (document.getElementById('pp-unit')?.value || '').trim();
+            const factor = parseInt(document.getElementById('pp-factor')?.value, 10) || 0;
+            const price_table = (document.getElementById('pp-table')?.value || 'Atacado').trim();
+            const price = parseFloat(document.getElementById('pp-price')?.value);
+            const errEl = document.getElementById('pp-error');
+
+            if (!unit_name || factor <= 0 || !price_table || isNaN(price) || price < 0) {
+                if (errEl) { errEl.textContent = 'Preencha embalagem, fator (>0), tabela e preço válido.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+
+            const { error } = await supabaseClient
+                .from('product_prices')
+                .upsert({ product_id: productId, price_table, unit_name, factor, price }, { onConflict: 'product_id,price_table,unit_name' });
+
+            if (error) {
+                if (errEl) { errEl.textContent = error.message; errEl.classList.remove('hidden'); }
+                return;
+            }
+            showToast('Embalagem/preço salvo!');
+            await loadCatalogFromServer();
+            openProductPricesModal(productId);
+        }
+
+        async function deleteProductPrice(priceId, productId) {
+            const { error } = await supabaseClient.from('product_prices').delete().eq('id', priceId);
+            if (error) { showToast('Erro ao excluir preço: ' + error.message, 'error'); return; }
+            showToast('Embalagem removida.');
+            await loadCatalogFromServer();
+            openProductPricesModal(productId);
+        }
+
+        function openStockAdjustModal(productId) {
+            if (!canManageCatalog()) return;
+            const p = state.products.find(x => x.id === productId);
+            if (!p) return;
+            const avail = Number(p.stock_base || 0) - Number(p.reserved_base || 0);
+
+            openModal(`Ajustar Estoque — ${p.name}`, `
+                <div class="space-y-3">
+                    <div class="grid grid-cols-3 gap-2 text-center text-xs bg-slate-50 border rounded-xl p-3">
+                        <div><div class="text-slate-500">Físico</div><div class="font-black text-base">${p.stock_base}</div></div>
+                        <div><div class="text-amber-600">Reservado</div><div class="font-black text-base text-amber-600">${p.reserved_base}</div></div>
+                        <div><div class="text-emerald-700">Disponível</div><div class="font-black text-base text-emerald-700">${avail}</div></div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Tipo de Movimentação</label>
+                        <select id="st-type" class="w-full px-3 py-2 rounded-xl border text-sm font-semibold">
+                            <option value="ENTRADA">ENTRADA (soma ao estoque)</option>
+                            <option value="AJUSTE_MANUAL">AJUSTE_MANUAL (+ ou -)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Quantidade em unidade-base (${escapeHtml(p.base_unit)})</label>
+                        <input id="st-delta" type="number" step="1" placeholder="Ex.: 120 ou -5" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Motivo obrigatório *</label>
+                        <input id="st-reason" placeholder="Ex.: Nota fiscal 1234 / Contagem física" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <p id="st-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                </div>
+            `, `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
+                <button onclick="saveStockAdjust('${escapeHtml(productId)}')" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Confirmar Ajuste</button>
+            `);
+        }
+
+        async function saveStockAdjust(productId) {
+            const p_movement_type = document.getElementById('st-type')?.value || 'ENTRADA';
+            const p_delta_base = parseInt(document.getElementById('st-delta')?.value, 10);
+            const p_reason = (document.getElementById('st-reason')?.value || '').trim();
+            const errEl = document.getElementById('st-error');
+
+            if (!p_delta_base || p_delta_base === 0) {
+                if (errEl) { errEl.textContent = 'Informe uma quantidade diferente de zero.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+            if (!p_reason) {
+                if (errEl) { errEl.textContent = 'Motivo do ajuste é obrigatório.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+
+            const { error } = await supabaseClient.rpc('adjust_product_stock', {
+                p_product_id: productId,
+                p_delta_base,
+                p_movement_type,
+                p_reason
+            });
+
+            if (error) {
+                if (errEl) { errEl.textContent = error.message; errEl.classList.remove('hidden'); }
+                return;
+            }
+
+            showToast('Estoque ajustado e auditado com sucesso!');
+            closeModal();
+            loadCatalogFromServer();
+        }
+
+        function openDeleteProductModal(productId) {
+            if (!canManageCatalog()) {
+                showToast('Apenas Administrador ou Gerente podem excluir produtos.', 'error');
+                return;
+            }
+            const p = state.products.find(x => x.id === productId);
+            if (!p) {
+                showToast('Produto não encontrado.', 'error');
+                return;
+            }
+            const catMap = Object.fromEntries(state.categories.map(c => [c.id, c.name]));
+            const catName = catMap[p.category_id] || 'Sem categoria';
+            const avail = Number(p.stock_base || 0) - Number(p.reserved_base || 0);
+
+            openModal(`Excluir Produto — ${p.name}`, `
+                <div class="space-y-4">
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                        <div><span class="text-slate-500 font-semibold">Nome:</span> <strong class="text-brand-dark">${escapeHtml(p.name)}</strong></div>
+                        <div><span class="text-slate-500 font-semibold">Código:</span> <strong class="font-mono text-slate-800">${escapeHtml(p.code)}</strong></div>
+                        <div><span class="text-slate-500 font-semibold">Categoria:</span> <strong class="text-slate-800">${escapeHtml(catName)}</strong></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center text-xs bg-slate-50 border rounded-xl p-3">
+                        <div><div class="text-slate-500">Físico</div><div class="font-black text-base">${Number(p.stock_base || 0)} ${escapeHtml(p.base_unit)}</div></div>
+                        <div><div class="text-amber-600">Reservado</div><div class="font-black text-base text-amber-600">${Number(p.reserved_base || 0)}</div></div>
+                        <div><div class="text-emerald-700">Disponível</div><div class="font-black text-base text-emerald-700">${avail}</div></div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1"></i>Excluir apaga o produto e suas embalagens/preços. Se ele já tiver pedidos ou movimentações, o banco pode impedir a exclusão — nesse caso, desative o produto em Editar.
+                    </div>
+                    <p id="del-prod-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                </div>
+            `, `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
+                <button id="del-prod-confirm-btn" onclick="confirmDeleteProduct('${escapeHtml(p.id)}')" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-black">Excluir produto</button>
+            `, 'max-w-md');
+        }
+
+        async function confirmDeleteProduct(productId) {
+            if (!canManageCatalog()) {
+                showToast('Apenas Administrador ou Gerente podem excluir produtos.', 'error');
+                return;
+            }
+            const errEl = document.getElementById('del-prod-error');
+            const btn = document.getElementById('del-prod-confirm-btn');
+            const p = state.products.find(x => x.id === productId);
+            const productName = p?.name || 'Produto';
+
+            if (errEl) errEl.classList.add('hidden');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Excluindo...';
+            }
+
+            const isFkError = (err) => {
+                if (!err) return false;
+                const msg = String(err.message || '');
+                return err.code === '23503' || /foreign key|violates|referenc/i.test(msg);
+            };
+
+            const isProductPricesFk = (err) => {
+                const detail = `${err?.message || ''} ${err?.details || ''}`;
+                return /product_prices/i.test(detail);
+            };
+
+            try {
+                // 1) Tenta excluir o produto primeiro em products e confere linhas afetadas
+                let { data: deletedRows, error: prodErr } = await supabaseClient
+                    .from('products')
+                    .delete()
+                    .eq('id', productId)
+                    .select('id, name');
+
+                if (prodErr) {
+                    if (isFkError(prodErr) && isProductPricesFk(prodErr)) {
+                        // 3) Somente se o erro de FK citar product_prices, remove embalagens/preços e tenta novamente
+                        const { error: pricesErr } = await supabaseClient
+                            .from('product_prices')
+                            .delete()
+                            .eq('product_id', productId);
+
+                        if (pricesErr) {
+                            throw new Error(`Erro ao excluir embalagens/preços: ${pricesErr.message}`);
+                        }
+
+                        const retryRes = await supabaseClient
+                            .from('products')
+                            .delete()
+                            .eq('id', productId)
+                            .select('id, name');
+
+                        deletedRows = retryRes.data;
+                        prodErr = retryRes.error;
+
+                        if (prodErr) {
+                            if (isFkError(prodErr)) {
+                                throw new Error('Não foi possível excluir este produto porque ele possui movimentações ou pedidos vinculados. Desative o produto em Editar.');
+                            }
+                            throw new Error(`Erro ao excluir produto: ${prodErr.message}`);
+                        }
+                    } else if (isFkError(prodErr)) {
+                        // 4) Vínculo com qualquer outra tabela (stock_movements, order_items etc.): não apaga product_prices
+                        throw new Error('Não foi possível excluir este produto porque ele possui movimentações ou pedidos vinculados. Desative o produto em Editar.');
+                    } else {
+                        throw new Error(`Erro ao excluir produto: ${prodErr.message}`);
+                    }
+                }
+
+                // 5) Zero linhas afetadas continua sendo erro
+                if (!deletedRows || deletedRows.length === 0) {
+                    throw new Error('A exclusão não removeu nenhum registro (0 linhas afetadas). Verifique permissões ou recarregue a lista.');
+                }
+
+                // 2) Sucesso
+                showToast(`Produto "${deletedRows[0].name || productName}" excluído com sucesso!`);
+                closeModal();
+                await loadCatalogFromServer();
+            } catch (e) {
+                if (errEl) {
+                    errEl.textContent = e.message || 'Erro ao excluir produto.';
+                    errEl.classList.remove('hidden');
+                }
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Excluir produto';
+                }
+            }
+        }
+
+        // =========================================================================
+        // 6. REVENDEDORES / CUSTOMERS (SUPABASE — SEM FIADO)
+        // =========================================================================
+        async function loadCustomersFromServer() {
+            const tbody = document.getElementById('customers-table-body');
+            if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-xs text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Carregando clientes do servidor...</td></tr>`;
+
+            const [custRes, profRes] = await Promise.all([
+                supabaseClient.from('customers').select('id, name, doc, phone, neighborhood, customer_type, price_table, seller_id, active').order('name'),
+                supabaseClient.from('profiles').select('id, full_name, role, active').eq('role', 'VENDEDOR').eq('active', true).order('full_name')
+            ]);
+
+            if (custRes.error) showToast('Erro ao carregar clientes: ' + custRes.error.message, 'error');
+            if (profRes.error) console.warn('Aviso ao carregar vendedores:', profRes.error.message);
+
+            state.customers = custRes.data || [];
+            if (profRes.data) state.profilesList = profRes.data;
+            renderCustomersTable();
+        }
+
+        function renderCustomersTable() {
+            const tbody = document.getElementById('customers-table-body');
+            const countEl = document.getElementById('customers-count');
+            if (!tbody) return;
+
+            const q = (state.customerSearch || '').trim().toLowerCase();
+            const sellerMap = Object.fromEntries((state.profilesList || []).map(p => [p.id, p.full_name]));
+
+            const filtered = state.customers.filter(c => {
+                if (!q) return true;
+                return (c.name || '').toLowerCase().includes(q) ||
+                       (c.doc || '').toLowerCase().includes(q) ||
+                       (c.neighborhood || '').toLowerCase().includes(q) ||
+                       (c.phone || '').toLowerCase().includes(q);
+            });
+
+            if (countEl) countEl.textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="px-4 py-10 text-center space-y-3">
+                            <p class="text-sm font-bold text-slate-500">Nenhum cliente encontrado.</p>
+                            ${canManageCatalog() ? `<button onclick="openCustomerModal()" class="px-4 py-2 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-xs">+ Cadastrar Primeiro Cliente</button>` : ''}
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            const canEdit = canManageCatalog();
+            tbody.innerHTML = filtered.map(c => `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3">
+                        <div class="font-bold text-brand-dark">${escapeHtml(c.name)}</div>
+                        <div class="text-[11px] text-slate-500 font-mono">${escapeHtml(c.doc)}</div>
+                    </td>
+                    <td class="px-4 py-3 text-xs text-slate-600">
+                        <div>${escapeHtml(c.phone || '-')}</div>
+                        <div class="text-slate-400">${escapeHtml(c.neighborhood || '-')}</div>
+                    </td>
+                    <td class="px-4 py-3 text-xs font-semibold text-slate-700">${escapeHtml(c.price_table || 'Atacado')} • <span class="text-slate-500">${escapeHtml(c.customer_type || '')}</span></td>
+                    <td class="px-4 py-3 text-xs text-slate-700">${escapeHtml(sellerMap[c.seller_id] || (c.seller_id ? 'Vendedor vinculado' : 'Não atribuído'))}</td>
+                    <td class="px-4 py-3 text-center">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${c.active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">${c.active ? 'ATIVO' : 'INATIVO'}</span>
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                        ${canEdit ? `<button onclick="openCustomerModal('${escapeHtml(c.id)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold">Editar</button>` : `<span class="text-[11px] text-slate-400">Consulta</span>`}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderClientes(container) {
+            const canEdit = canManageCatalog();
+            container.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden fade-in">
+                    <div class="px-5 py-4 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-bold text-sm text-brand-dark">Clientes B2B (<span id="customers-count">0</span>)</h3>
+                            <p class="text-[11px] text-slate-500">Bares e mercados cadastrados. Pagamento na retirada (sem fiado ou crédito).</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input id="cust-search" type="search" value="${escapeHtml(state.customerSearch)}" placeholder="Buscar nome, doc, bairro..." class="px-3 py-2 rounded-xl border text-xs w-48 sm:w-56" oninput="state.customerSearch=this.value; renderCustomersTable()">
+                            <button onclick="loadCustomersFromServer()" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs"><i class="fa-solid fa-rotate mr-1"></i>Atualizar</button>
+                            ${canEdit ? `<button onclick="openCustomerModal()" class="px-3 py-2 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-xs">+ Novo Cliente</button>` : ''}
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-100 text-xs uppercase text-slate-500">
+                                <tr>
+                                    <th class="px-4 py-3">Razão / Nome & Doc</th>
+                                    <th class="px-4 py-3">Telefone / Bairro</th>
+                                    <th class="px-4 py-3">Tabela / Tipo</th>
+                                    <th class="px-4 py-3">Vendedor Responsável</th>
+                                    <th class="px-4 py-3 text-center">Status</th>
+                                    <th class="px-4 py-3 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="customers-table-body" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+            loadCustomersFromServer();
+        }
+
+        async function openCustomerModal(customerId = null) {
+            if (!canManageCatalog()) {
+                showToast('Apenas Administrador ou Gerente podem editar clientes.', 'error');
+                return;
+            }
+            const c = customerId ? state.customers.find(x => x.id === customerId) : null;
+            const { data: sellers } = await supabaseClient
+                .from('profiles')
+                .select('id, full_name')
+                .eq('role', 'VENDEDOR')
+                .eq('active', true)
+                .order('full_name');
+
+            const sellerOptions = `<option value="">Sem vendedor atribuído</option>` +
+                (sellers || []).map(s => `<option value="${escapeHtml(s.id)}" ${c && c.seller_id === s.id ? 'selected' : ''}>${escapeHtml(s.full_name)}</option>`).join('');
+
+            openModal(c ? 'Editar Cliente' : 'Novo Cliente (B2B)', `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="text-xs font-bold uppercase text-slate-500">Nome / Razão Social *</label>
+                        <input id="cu-name" value="${escapeHtml(c?.name || '')}" placeholder="Ex.: Bar do Zé Ltda" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">CPF / CNPJ *</label>
+                        <input id="cu-doc" value="${escapeHtml(c?.doc || '')}" placeholder="Somente números ou formatado" class="w-full px-3 py-2 rounded-xl border text-sm font-mono">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Telefone</label>
+                        <input id="cu-phone" value="${escapeHtml(c?.phone || '')}" placeholder="(71) 99999-9999" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Bairro / Endereço</label>
+                        <input id="cu-neighborhood" value="${escapeHtml(c?.neighborhood || '')}" placeholder="Ex.: Centro" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Tipo *</label>
+                        <select id="cu-type" class="w-full px-3 py-2 rounded-xl border text-sm font-semibold">
+                            <option value="Bar" ${(c?.customer_type || 'Bar') === 'Bar' ? 'selected' : ''}>Bar</option>
+                            <option value="Mercado" ${c?.customer_type === 'Mercado' ? 'selected' : ''}>Mercado</option>
+                            <option value="Distribuidora" ${c?.customer_type === 'Distribuidora' ? 'selected' : ''}>Distribuidora</option>
+                            <option value="Evento" ${c?.customer_type === 'Evento' ? 'selected' : ''}>Evento</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Tabela de Preço *</label>
+                        <input id="cu-price-table" value="${escapeHtml(c?.price_table || 'Atacado')}" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">Vendedor Responsável</label>
+                        <select id="cu-seller" class="w-full px-3 py-2 rounded-xl border text-sm font-semibold">${sellerOptions}</select>
+                    </div>
+                    <div class="sm:col-span-2 flex items-center gap-2 pt-1">
+                        <input id="cu-active" type="checkbox" ${(c ? c.active : true) ? 'checked' : ''} class="w-4 h-4">
+                        <label for="cu-active" class="text-xs font-bold text-slate-700">Cliente Ativo</label>
+                    </div>
+                    <p id="cu-error" class="sm:col-span-2 text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                </div>
+            `, `
+                <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
+                <button onclick="saveCustomer(${c ? `'${escapeHtml(c.id)}'` : 'null'})" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Salvar Cliente</button>
+            `, 'max-w-lg');
+        }
+
+        async function saveCustomer(customerId) {
+            const name = (document.getElementById('cu-name')?.value || '').trim();
+            const doc = (document.getElementById('cu-doc')?.value || '').trim();
+            const phone = (document.getElementById('cu-phone')?.value || '').trim() || null;
+            const neighborhood = (document.getElementById('cu-neighborhood')?.value || '').trim() || null;
+            const customer_type = (document.getElementById('cu-type')?.value || 'Bar').trim();
+            const price_table = (document.getElementById('cu-price-table')?.value || 'Atacado').trim();
+            const seller_id = (document.getElementById('cu-seller')?.value || '').trim() || null;
+            const active = !!document.getElementById('cu-active')?.checked;
+            const errEl = document.getElementById('cu-error');
+
+            if (!name || !doc || !customer_type || !price_table) {
+                if (errEl) { errEl.textContent = 'Preencha nome/razão social, CPF/CNPJ, tipo e tabela de preço.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+
+            const payload = { name, doc, phone, neighborhood, customer_type, price_table, seller_id, active };
+            const res = customerId
+                ? await supabaseClient.from('customers').update(payload).eq('id', customerId)
+                : await supabaseClient.from('customers').insert(payload);
+
+            if (res.error) {
+                if (errEl) { errEl.textContent = res.error.message; errEl.classList.remove('hidden'); }
+                return;
+            }
+
+            showToast(customerId ? 'Cliente atualizado!' : 'Cliente cadastrado!');
+            closeModal();
+            loadCustomersFromServer();
+        }
+
+        // =========================================================================
+        // 7. INICIALIZAÇÃO
+        // =========================================================================
+        // 5. INICIALIZAÇÃO
+        // =========================================================================
+        window.onload = async () => {
+            try {
+                const { data } = await supabaseClient.auth.getSession();
+                if (data?.session) {
+                    await applyAuthenticatedSession(data.session);
+                } else {
+                    state.currentUser = null;
+                    state.currentRole = null;
+                    renderApp();
+                }
+            } catch {
+                state.currentUser = null;
+                state.currentRole = null;
+                renderApp();
+            }
+
+            supabaseClient.auth.onAuthStateChange((event) => {
+                if (event === 'SIGNED_OUT') {
+                    state.currentUser = null;
+                    state.currentRole = null;
+                    renderApp();
+                }
+            });
+        };
+    </script>
+</body>
+</html>
