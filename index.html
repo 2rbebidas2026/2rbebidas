@@ -1689,38 +1689,66 @@
                 btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Excluindo...';
             }
 
+            const isFkError = (err) => {
+                if (!err) return false;
+                const msg = String(err.message || '');
+                return err.code === '23503' || /foreign key|violates|referenc/i.test(msg);
+            };
+
+            const isProductPricesFk = (err) => {
+                const detail = `${err?.message || ''} ${err?.details || ''}`;
+                return /product_prices/i.test(detail);
+            };
+
             try {
-                // 1) Apaga embalagens/preços em product_prices filtrando pelo id do produto
-                const { error: pricesErr } = await supabaseClient
-                    .from('product_prices')
-                    .delete()
-                    .eq('product_id', productId);
-
-                if (pricesErr) {
-                    throw new Error(`Erro ao excluir embalagens/preços: ${pricesErr.message}`);
-                }
-
-                // 2) Apaga o produto em products e confere as linhas afetadas
-                const { data: deletedRows, error: prodErr } = await supabaseClient
+                // 1) Tenta excluir o produto primeiro em products e confere linhas afetadas
+                let { data: deletedRows, error: prodErr } = await supabaseClient
                     .from('products')
                     .delete()
                     .eq('id', productId)
                     .select('id, name');
 
                 if (prodErr) {
-                    const msg = String(prodErr.message || '');
-                    const isFk = prodErr.code === '23503' || /foreign key|violates|referenc/i.test(msg);
-                    throw new Error(
-                        isFk
-                            ? `Não foi possível excluir porque o produto possui pedidos ou movimentações vinculados (${msg}). Desative o produto em Editar.`
-                            : `Erro ao excluir produto: ${msg}`
-                    );
+                    if (isFkError(prodErr) && isProductPricesFk(prodErr)) {
+                        // 3) Somente se o erro de FK citar product_prices, remove embalagens/preços e tenta novamente
+                        const { error: pricesErr } = await supabaseClient
+                            .from('product_prices')
+                            .delete()
+                            .eq('product_id', productId);
+
+                        if (pricesErr) {
+                            throw new Error(`Erro ao excluir embalagens/preços: ${pricesErr.message}`);
+                        }
+
+                        const retryRes = await supabaseClient
+                            .from('products')
+                            .delete()
+                            .eq('id', productId)
+                            .select('id, name');
+
+                        deletedRows = retryRes.data;
+                        prodErr = retryRes.error;
+
+                        if (prodErr) {
+                            if (isFkError(prodErr)) {
+                                throw new Error('Não foi possível excluir este produto porque ele possui movimentações ou pedidos vinculados. Desative o produto em Editar.');
+                            }
+                            throw new Error(`Erro ao excluir produto: ${prodErr.message}`);
+                        }
+                    } else if (isFkError(prodErr)) {
+                        // 4) Vínculo com qualquer outra tabela (stock_movements, order_items etc.): não apaga product_prices
+                        throw new Error('Não foi possível excluir este produto porque ele possui movimentações ou pedidos vinculados. Desative o produto em Editar.');
+                    } else {
+                        throw new Error(`Erro ao excluir produto: ${prodErr.message}`);
+                    }
                 }
 
+                // 5) Zero linhas afetadas continua sendo erro
                 if (!deletedRows || deletedRows.length === 0) {
                     throw new Error('A exclusão não removeu nenhum registro (0 linhas afetadas). Verifique permissões ou recarregue a lista.');
                 }
 
+                // 2) Sucesso
                 showToast(`Produto "${deletedRows[0].name || productName}" excluído com sucesso!`);
                 closeModal();
                 await loadCatalogFromServer();
