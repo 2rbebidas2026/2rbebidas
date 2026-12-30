@@ -1666,6 +1666,78 @@
             `;
         }
 
+
+        function openCustomerModal(customerId) {
+            const c = customerId ? (state.customers || []).find(x => x.id === customerId) : null;
+            const sellers = state.pdv.sellers || [];
+            const sellerOpts = ['<option value="">Nenhum</option>']
+                .concat(sellers.map(sv => `<option value="${escapeHtml(sv.id)}" ${c && c.seller_id === sv.id ? 'selected' : ''}>${escapeHtml(sv.full_name)}</option>`))
+                .join('');
+            openModal(c ? 'Editar Cliente' : 'Novo Cliente', `
+                <div class="space-y-3 text-xs">
+                    <div><label class="font-bold uppercase text-slate-500">Nome / Razão *</label>
+                        <input id="cust-name" value="${escapeHtml(c?.name || '')}" class="w-full px-3 py-2 rounded-xl border text-sm"></div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div><label class="font-bold uppercase text-slate-500">CPF / CNPJ</label>
+                            <input id="cust-doc" value="${escapeHtml(c?.doc || '')}" class="w-full px-3 py-2 rounded-xl border text-sm"></div>
+                        <div><label class="font-bold uppercase text-slate-500">Telefone</label>
+                            <input id="cust-phone" value="${escapeHtml(c?.phone || '')}" class="w-full px-3 py-2 rounded-xl border text-sm"></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div><label class="font-bold uppercase text-slate-500">Bairro / Endereço</label>
+                            <input id="cust-neighborhood" value="${escapeHtml(c?.neighborhood || '')}" class="w-full px-3 py-2 rounded-xl border text-sm"></div>
+                        <div><label class="font-bold uppercase text-slate-500">Tipo</label>
+                            <select id="cust-type" class="w-full px-3 py-2 rounded-xl border text-sm">
+                                ${['Bar','Mercado','Cliente','Distribuidora'].map(t => `<option ${c && c.customer_type === t ? 'selected' : ''}>${t}</option>`).join('')}
+                            </select></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div><label class="font-bold uppercase text-slate-500">Tabela de preço</label>
+                            <select id="cust-table" class="w-full px-3 py-2 rounded-xl border text-sm">
+                                ${['Atacado','Varejo'].map(t => `<option ${c && c.price_table === t ? 'selected' : ''}>${t}</option>`).join('')}
+                            </select></div>
+                        <div><label class="font-bold uppercase text-slate-500">Vendedor responsável</label>
+                            <select id="cust-seller" class="w-full px-3 py-2 rounded-xl border text-sm">${sellerOpts}</select></div>
+                    </div>
+                    <div><label class="font-bold uppercase text-slate-500">Status</label>
+                        <select id="cust-active" class="w-full px-3 py-2 rounded-xl border text-sm">
+                            <option value="true" ${!c || c.active ? 'selected' : ''}>Ativo</option>
+                            <option value="false" ${c && !c.active ? 'selected' : ''}>Inativo</option>
+                        </select></div>
+                    <p id="cust-err" class="text-red-600 bg-red-50 border border-red-200 p-2 rounded-xl font-bold hidden"></p>
+                </div>
+            `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm">Cancelar</button>
+                <button onclick="saveCustomer(${c ? `'${escapeHtml(c.id)}'` : 'null'})" class="px-4 py-2 rounded-lg bg-brand-yellow text-black font-black text-sm">Salvar</button>`);
+        }
+
+        async function saveCustomer(customerId) {
+            const errEl = document.getElementById('cust-err');
+            const payload = {
+                name: (document.getElementById('cust-name')?.value || '').trim(),
+                doc: (document.getElementById('cust-doc')?.value || '').trim() || null,
+                phone: (document.getElementById('cust-phone')?.value || '').trim() || null,
+                neighborhood: (document.getElementById('cust-neighborhood')?.value || '').trim() || null,
+                customer_type: document.getElementById('cust-type')?.value || 'Cliente',
+                price_table: document.getElementById('cust-table')?.value || 'Atacado',
+                seller_id: document.getElementById('cust-seller')?.value || null,
+                active: document.getElementById('cust-active')?.value === 'true'
+            };
+            if (!payload.name) {
+                if (errEl) { errEl.textContent = 'Informe o nome do cliente.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+            const { error } = customerId
+                ? await supabaseClient.from('customers').update(payload).eq('id', customerId)
+                : await supabaseClient.from('customers').insert(payload);
+            if (error) {
+                if (errEl) { errEl.textContent = 'Erro ao salvar: ' + error.message; errEl.classList.remove('hidden'); }
+                return;
+            }
+            closeModal();
+            showToast(customerId ? 'Cliente atualizado!' : 'Cliente cadastrado!');
+            await loadCustomersFromServer();
+        }
+
         function openCreateClientLoginModal(customerId) {
             const customerName = (state.customers || []).find(c => c.id === customerId)?.name || 'Cliente';
             openModal('Criar login do cliente', `
