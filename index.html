@@ -143,7 +143,8 @@
                 </div>
                 <div>
                     <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Senha</label>
-                    <input id="login-password" type="password" autocomplete="current-password" placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow" onkeydown="if(event.key==='Enter') handleLogin()">
+                    <input id="login-password" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="••••••" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow tracking-[0.2em]" onkeydown="if(event.key==='Enter') handleLogin()">
+                    <p class="text-[11px] font-semibold text-slate-500 mt-1">Sua senha tem 6 números</p>
                 </div>
                 <p id="login-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
                 <button id="login-submit-btn" onclick="handleLogin()" class="w-full py-3.5 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-sm shadow-md transition">
@@ -314,12 +315,12 @@
                     Por segurança, você precisa definir uma <strong>nova senha pessoal</strong> antes de acessar o sistema.
                 </p>
                 <div>
-                    <label id="mcp-new-password-label" class="block text-xs font-bold uppercase text-slate-500 mb-1">Nova Senha (mínimo 8 caracteres)</label>
-                    <input id="mcp-new-password" type="password" autocomplete="new-password" placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow">
+                    <label id="mcp-new-password-label" class="block text-xs font-bold uppercase text-slate-500 mb-1">Nova Senha (6 dígitos numéricos)</label>
+                    <input id="mcp-new-password" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="••••••" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow tracking-[0.2em]">
                 </div>
                 <div>
                     <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Confirmar Nova Senha</label>
-                    <input id="mcp-confirm-password" type="password" autocomplete="new-password" placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow" onkeydown="if(event.key==='Enter') handleMandatoryPasswordChange()">
+                    <input id="mcp-confirm-password" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="••••••" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-yellow tracking-[0.2em]" onkeydown="if(event.key==='Enter') handleMandatoryPasswordChange()">
                 </div>
                 <p id="mcp-error" class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
                 <button id="mcp-submit-btn" onclick="handleMandatoryPasswordChange()" class="w-full py-3.5 rounded-xl bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-sm shadow-md transition">
@@ -723,7 +724,12 @@
 
         async function handleLogin() {
             const email = (document.getElementById('login-username')?.value || '').trim();
-            const password = document.getElementById('login-password')?.value || '';
+            const password = (document.getElementById('login-password')?.value || '').trim();
+            if (!/^\d{6}$/.test(password)) {
+                const errEl = document.getElementById('login-error');
+                if (errEl) { errEl.textContent = 'A senha deve conter exatamente 6 números.'; errEl.classList.remove('hidden'); }
+                return;
+            }
             await signInWithSupabase(email, password, 'login-error', 'login-submit-btn', 'Entrar no Sistema');
         }
 
@@ -747,15 +753,8 @@
             const p2 = (document.getElementById('mcp-confirm-password')?.value || '').trim();
             const errEl = document.getElementById('mcp-error');
             const btn = document.getElementById('mcp-submit-btn');
-            const isClient = state.currentRole === 'REVENDEDOR';
-            if (errEl) errEl.classList.add('hidden');
-            if (isClient) {
-                if (!/^\d{6}$/.test(p1)) {
-                    if (errEl) { errEl.textContent = 'A nova senha do cliente deve conter exatamente 6 números.'; errEl.classList.remove('hidden'); }
-                    return;
-                }
-            } else if (p1.length < 8) {
-                if (errEl) { errEl.textContent = 'A nova senha deve ter no mínimo 8 caracteres.'; errEl.classList.remove('hidden'); }
+            if (!/^\d{6}$/.test(p1)) {
+                if (errEl) { errEl.textContent = 'A nova senha deve conter exatamente 6 números.'; errEl.classList.remove('hidden'); }
                 return;
             }
             if (p1 !== p2) {
@@ -810,29 +809,16 @@
 
             // 2. Troca de senha obrigatória no primeiro acesso
             if (state.currentUser.must_change_password) {
-                const isClient = state.currentRole === 'REVENDEDOR';
                 const labelEl = document.getElementById('mcp-new-password-label');
                 const p1El = document.getElementById('mcp-new-password');
                 const p2El = document.getElementById('mcp-confirm-password');
-                if (labelEl) {
-                    labelEl.textContent = isClient ? 'Nova Senha (exatamente 6 números)' : 'Nova Senha (mínimo 8 caracteres)';
-                }
+                if (labelEl) labelEl.textContent = 'Nova Senha (exatamente 6 números)';
                 if (p1El && p2El) {
-                    if (isClient) {
-                        p1El.setAttribute('inputmode', 'numeric');
-                        p1El.setAttribute('maxlength', '6');
-                        p1El.setAttribute('placeholder', '••••••');
-                        p2El.setAttribute('inputmode', 'numeric');
-                        p2El.setAttribute('maxlength', '6');
-                        p2El.setAttribute('placeholder', '••••••');
-                    } else {
-                        p1El.removeAttribute('inputmode');
-                        p1El.removeAttribute('maxlength');
-                        p1El.setAttribute('placeholder', '••••••••');
-                        p2El.removeAttribute('inputmode');
-                        p2El.removeAttribute('maxlength');
-                        p2El.setAttribute('placeholder', '••••••••');
-                    }
+                    [p1El, p2El].forEach(el => {
+                        el.setAttribute('inputmode', 'numeric');
+                        el.setAttribute('maxlength', '6');
+                        el.setAttribute('placeholder', '••••••');
+                    });
                 }
                 loginScr?.classList.add('hidden');
                 clientLoginScr?.classList.add('hidden');
@@ -1114,7 +1100,7 @@
                 <div class="overflow-x-auto text-left">
                     <table class="w-full text-xs">
                         <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] border-b">
-                            <tr><th class="p-3">Nome</th><th class="p-3">Cargo</th><th class="p-3">Status</th><th class="p-3">Criado em</th></tr>
+                            <tr><th class="p-3">Nome</th><th class="p-3">Cargo</th><th class="p-3">Status</th><th class="p-3">Criado em</th><th class="p-3 text-right">Ações</th></tr>
                         </thead>
                         <tbody class="divide-y">
                             ${state.profilesList.map(p => `
@@ -1123,6 +1109,10 @@
                                     <td class="p-3"><span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">${escapeHtml(p.role)}</span></td>
                                     <td class="p-3">${p.active ? '<span class="text-emerald-700 font-bold">Ativo</span>' : '<span class="text-red-600 font-bold">Inativo</span>'}</td>
                                     <td class="p-3 text-slate-500">${escapeHtml(fmtDateTimeBR(p.created_at))}</td>
+                                    <td class="p-3 text-right whitespace-nowrap">
+                                        <button onclick="openEditTeamUserModal('${escapeHtml(p.id)}')" class="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-[10px] mr-1">Editar</button>
+                                        <button onclick="openResetTeamPasswordModal('${escapeHtml(p.id)}', '${escapeHtml(p.full_name)}')" class="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px]">Redefinir senha</button>
+                                    </td>
                                 </tr>
                             `).join('')}
                         </tbody>
@@ -1131,10 +1121,13 @@
             `;
         }
 
-        function openResetClientPasswordModal(userId, fullName) {
-            openModal('Redefinir senha do cliente', `
+        function openResetClientPasswordModal(userId, fullName) { openResetPasswordModal(userId, fullName, 'cliente'); }
+        function openResetTeamPasswordModal(userId, fullName) { openResetPasswordModal(userId, fullName, 'equipe'); }
+        function openResetPasswordModal(userId, fullName, kind) {
+            const isClient = kind === 'cliente';
+            openModal(isClient ? 'Redefinir senha do cliente' : 'Redefinir senha do usuário', `
                 <div class="space-y-3 text-xs">
-                    <p>Cliente: <strong>${escapeHtml(fullName)}</strong></p>
+                    <p>${isClient ? 'Cliente' : 'Usuário'}: <strong>${escapeHtml(fullName)}</strong></p>
                     <div>
                         <label class="font-bold uppercase text-slate-500">Nova senha (6 dígitos) *</label>
                         <input id="rcp-pass" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,6)" class="w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold tracking-[0.2em]">
@@ -1142,14 +1135,14 @@
                     </div>
                     <div>
                         <label class="font-bold uppercase text-slate-500">Confirmar nova senha *</label>
-                        <input id="rcp-confirm" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,6)" class="w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold tracking-[0.2em]" onkeydown="if(event.key==='Enter') submitResetClientPassword('${escapeHtml(userId)}', '${escapeHtml(fullName)}')">
+                        <input id="rcp-confirm" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,6)" class="w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold tracking-[0.2em]" onkeydown="if(event.key==='Enter') submitResetPassword('${escapeHtml(userId)}', '${escapeHtml(fullName)}', '${kind}')">
                     </div>
                     <p id="rcp-err" class="text-red-600 bg-red-50 border border-red-200 p-2 rounded-xl font-bold hidden"></p>
                 </div>
-            `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button><button id="rcp-save-btn" onclick="submitResetClientPassword('${escapeHtml(userId)}', '${escapeHtml(fullName)}')" class="px-4 py-2 rounded-lg bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-sm">Salvar Nova Senha</button>`);
+            `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button><button id="rcp-save-btn" onclick="submitResetPassword('${escapeHtml(userId)}', '${escapeHtml(fullName)}', '${kind}')" class="px-4 py-2 rounded-lg bg-brand-yellow hover:bg-brand-yellowHover text-black font-black text-sm">Salvar Nova Senha</button>`);
         }
 
-        async function submitResetClientPassword(userId, fullName) {
+        async function submitResetPassword(userId, fullName, kind) {
             const p1 = (document.getElementById('rcp-pass')?.value || '').trim();
             const p2 = (document.getElementById('rcp-confirm')?.value || '').trim();
             const errEl = document.getElementById('rcp-err');
@@ -1168,7 +1161,7 @@
             if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Salvando...'; }
             const { data, error } = await supabaseClient.functions.invoke('create-user-account', {
                 body: {
-                    action: 'reset_client_password',
+                    action: kind === 'cliente' ? 'reset_client_password' : 'reset_team_password',
                     user_id: userId,
                     initial_password: p1
                 }
@@ -1182,11 +1175,65 @@
 
             openModal('Senha redefinida', `
                 <div class="space-y-2 text-xs">
-                    <p>Cliente: <strong>${escapeHtml(fullName)}</strong></p>
-                    <p class="text-emerald-700 font-bold">Senha redefinida. Entregue os 6 dígitos ao cliente.</p>
+                    <p>${kind === 'cliente' ? 'Cliente' : 'Usuário'}: <strong>${escapeHtml(fullName)}</strong></p>
+                    <p class="text-emerald-700 font-bold">Senha redefinida. Entregue os 6 dígitos ${kind === 'cliente' ? 'ao cliente' : 'ao usuário'}.</p>
                     <div class="p-3 rounded-xl bg-brand-dark text-brand-yellow font-mono font-black text-lg text-center tracking-[0.2em] select-all">${escapeHtml(p1)}</div>
                 </div>
             `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-brand-yellow text-black font-black text-sm">Entendi</button>`);
+        }
+
+        function openEditTeamUserModal(userId) {
+            const p = (state.profilesList || []).find(x => x.id === userId);
+            if (!p) { alert('Usuário não encontrado. Atualize a lista e tente de novo.'); return; }
+            const isSelf = state.currentUser && state.currentUser.id === p.id;
+            const roleOptions = ['VENDEDOR','CAIXA','SEPARADOR','GERENTE','ADMIN']
+                .filter(r => state.currentRole === 'ADMIN' || !['ADMIN','GERENTE'].includes(r) || r === p.role)
+                .map(r => `<option value="${r}" ${r === p.role ? 'selected' : ''}>${({VENDEDOR:'Vendedor',CAIXA:'Caixa',SEPARADOR:'Separador',GERENTE:'Gerente',ADMIN:'Administrador'})[r]}</option>`)
+                .join('');
+            openModal('Editar Usuário da Equipe', `
+                <div class="space-y-3 text-xs">
+                    <div><label class="font-bold uppercase text-slate-500">Nome completo *</label><input id="eu-name" value="${escapeHtml(p.full_name)}" class="w-full px-3 py-2 rounded-xl border text-sm"></div>
+                    <div>
+                        <label class="font-bold uppercase text-slate-500">Cargo *</label>
+                        <select id="eu-role" ${isSelf ? 'disabled' : ''} class="w-full px-3 py-2 rounded-xl border text-sm font-bold disabled:bg-slate-100 disabled:text-slate-400">${roleOptions}</select>
+                        ${isSelf ? '<p class="text-[10px] text-slate-500 mt-0.5">Você não pode mudar o próprio cargo.</p>' : ''}
+                    </div>
+                    <div>
+                        <label class="font-bold uppercase text-slate-500">Status *</label>
+                        <select id="eu-active" ${isSelf ? 'disabled' : ''} class="w-full px-3 py-2 rounded-xl border text-sm font-bold disabled:bg-slate-100 disabled:text-slate-400">
+                            <option value="true" ${p.active ? 'selected' : ''}>Ativo</option>
+                            <option value="false" ${!p.active ? 'selected' : ''}>Inativo</option>
+                        </select>
+                        ${isSelf ? '<p class="text-[10px] text-slate-500 mt-0.5">Você não pode desativar a própria conta.</p>' : ''}
+                    </div>
+                    <p class="text-[11px] text-slate-500">Para trocar a senha, use o botão <strong>Redefinir senha</strong> na lista. A senha segue a regra de 6 dígitos numéricos.</p>
+                    <p id="eu-err" class="text-red-600 bg-red-50 border border-red-200 p-2 rounded-xl font-bold hidden"></p>
+                </div>
+            `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm">Cancelar</button><button id="eu-save-btn" onclick="submitEditTeamUser('${escapeHtml(p.id)}')" class="px-4 py-2 rounded-lg bg-brand-yellow text-black font-black text-sm">Salvar</button>`);
+        }
+
+        async function submitEditTeamUser(userId) {
+            const full_name = (document.getElementById('eu-name')?.value || '').trim();
+            const role = document.getElementById('eu-role')?.value;
+            const active = document.getElementById('eu-active')?.value === 'true';
+            const errEl = document.getElementById('eu-err');
+            const btn = document.getElementById('eu-save-btn');
+            if (errEl) errEl.classList.add('hidden');
+            if (!full_name) {
+                if (errEl) { errEl.textContent = 'Informe o nome completo.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Salvando...'; }
+            const { data, error } = await supabaseClient.functions.invoke('create-user-account', {
+                body: { action: 'update_team_user', user_id: userId, full_name, role, active }
+            });
+            if (btn) { btn.disabled = false; btn.textContent = 'Salvar'; }
+            if (error || data?.error) {
+                if (errEl) { errEl.textContent = data?.error || error.message; errEl.classList.remove('hidden'); }
+                return;
+            }
+            closeModal();
+            await loadProfilesFromServer();
         }
 
         function openSellerModal() {
@@ -1204,6 +1251,15 @@
                             ${state.currentRole === 'ADMIN' ? '<option value="ADMIN">Administrador</option>' : ''}
                         </select>
                     </div>
+                    <div>
+                        <label class="font-bold uppercase text-slate-500">Senha (6 dígitos) *</label>
+                        <input id="nu-pass" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" class="w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold tracking-[0.2em]">
+                        <p class="text-[10px] text-slate-500 mt-0.5">Somente números, exatamente 6 dígitos.</p>
+                    </div>
+                    <div>
+                        <label class="font-bold uppercase text-slate-500">Confirmar senha *</label>
+                        <input id="nu-confirm" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" class="w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold tracking-[0.2em]" onkeydown="if(event.key==='Enter') saveSeller()">
+                    </div>
                     <p id="nu-err" class="text-red-600 bg-red-50 border border-red-200 p-2 rounded-xl font-bold hidden"></p>
                 </div>
             `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm">Cancelar</button><button id="nu-save-btn" onclick="saveSeller()" class="px-4 py-2 rounded-lg bg-brand-yellow text-black font-black text-sm">Criar Conta</button>`);
@@ -1213,6 +1269,8 @@
             const full_name = (document.getElementById('nu-name')?.value || '').trim();
             const email = (document.getElementById('nu-email')?.value || '').trim();
             const role = document.getElementById('nu-role')?.value;
+            const p1 = (document.getElementById('nu-pass')?.value || '').trim();
+            const p2 = (document.getElementById('nu-confirm')?.value || '').trim();
             const errEl = document.getElementById('nu-err');
             const btn = document.getElementById('nu-save-btn');
             if (errEl) errEl.classList.add('hidden');
@@ -1220,9 +1278,17 @@
                 if (errEl) { errEl.textContent = 'Informe nome e e-mail.'; errEl.classList.remove('hidden'); }
                 return;
             }
+            if (!/^\d{6}$/.test(p1)) {
+                if (errEl) { errEl.textContent = 'A senha deve ter exatamente 6 dígitos numéricos.'; errEl.classList.remove('hidden'); }
+                return;
+            }
+            if (p1 !== p2) {
+                if (errEl) { errEl.textContent = 'As senhas não coincidem.'; errEl.classList.remove('hidden'); }
+                return;
+            }
             if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Criando...'; }
             const { data, error } = await supabaseClient.functions.invoke('create-user-account', {
-                body: { full_name, email, role, commission_pct: 0, customer_id: null }
+                body: { full_name, email, role, commission_pct: 0, customer_id: null, initial_password: p1 }
             });
             if (btn) { btn.disabled = false; btn.textContent = 'Criar Conta'; }
             if (error || data?.error) {
@@ -1233,7 +1299,7 @@
                 <div class="space-y-2 text-xs">
                     <p>Usuário: <strong>${escapeHtml(full_name)}</strong> (${escapeHtml(data.email)})</p>
                     <p>Cargo: <strong>${escapeHtml(data.role)}</strong></p>
-                    <p class="text-amber-800 font-bold">Copie a senha inicial abaixo (exibida uma única vez):</p>
+                    <p class="text-emerald-700 font-bold">Senha de 6 dígitos definida. Entregue ao usuário:</p>
                     <div class="p-3 rounded-xl bg-brand-dark text-brand-yellow font-mono font-black text-lg text-center select-all">${escapeHtml(data?.initial_password || '')}</div>
                 </div>
             `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-brand-yellow text-black font-black text-sm">Entendi</button>`);
