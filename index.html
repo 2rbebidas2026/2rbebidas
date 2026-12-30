@@ -1201,86 +1201,286 @@
                 return;
             }
             const p = productId ? state.products.find(x => x.id === productId) : null;
-            const catOptions = `<option value="">Sem categoria</option>` + state.categories.map(c =>
-                `<option value="${escapeHtml(c.id)}" ${p && p.category_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
-            ).join('');
 
-            openModal(p ? 'Editar Produto' : 'Novo Produto (nasce com estoque zero)', `
+            // Modo edição mantém o comportamento focado apenas nos dados do produto
+            if (p) {
+                const catOptions = `<option value="">Sem categoria</option>` + state.categories.map(c =>
+                    `<option value="${escapeHtml(c.id)}" ${p.category_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+                ).join('');
+
+                openModal('Editar Produto', `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="text-xs font-bold uppercase text-slate-500">Nome do Produto *</label>
+                            <input id="pr-name" value="${escapeHtml(p.name || '')}" placeholder="Ex.: Cerveja Pilsen 350ml" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Código Interno *</label>
+                            <input id="pr-code" value="${escapeHtml(p.code || '')}" placeholder="Ex.: CRV-350" class="w-full px-3 py-2 rounded-xl border text-sm font-mono">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Código de Barras</label>
+                            <input id="pr-barcode" value="${escapeHtml(p.barcode || '')}" placeholder="Opcional" class="w-full px-3 py-2 rounded-xl border text-sm font-mono">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Categoria</label>
+                            <select id="pr-category" class="w-full px-3 py-2 rounded-xl border text-sm">${catOptions}</select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Unidade-base *</label>
+                            <input id="pr-base-unit" value="${escapeHtml(p.base_unit || 'Un')}" placeholder="Ex.: Un, Cx, Fardo, Kg, L" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Localização no Galpão</label>
+                            <input id="pr-location" value="${escapeHtml(p.location || '-')}" placeholder="Ex.: Rua A - Nível 1" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase text-slate-500">Estoque Mínimo</label>
+                            <input id="pr-min-stock" type="number" min="0" value="${Number(p.min_stock ?? 0)}" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        </div>
+                        <div class="flex items-center gap-2 pt-2">
+                            <input id="pr-returnable" type="checkbox" ${p.returnable ? 'checked' : ''} class="w-4 h-4">
+                            <label for="pr-returnable" class="text-xs font-bold text-slate-700">Embalagem Retornável</label>
+                        </div>
+                        <div class="flex items-center gap-2 pt-2">
+                            <input id="pr-active" type="checkbox" ${p.active ? 'checked' : ''} class="w-4 h-4">
+                            <label for="pr-active" class="text-xs font-bold text-slate-700">Produto Ativo</label>
+                        </div>
+                        <p id="pr-error" class="sm:col-span-2 text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
+                    </div>
+                `, `
+                    <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
+                    <button onclick="saveProduct('${escapeHtml(p.id)}')" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Salvar Produto</button>
+                `, 'max-w-lg');
+                return;
+            }
+
+            // Modo "+ Novo Produto": cadastro completo em uma tela só, na ordem definida
+            const hasCategories = state.categories.length > 0;
+            const catOptions = hasCategories
+                ? `<option value="">Selecione uma categoria...</option>` + state.categories.map(c =>
+                    `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`
+                  ).join('')
+                : `<option value="">Nenhuma categoria cadastrada</option>`;
+
+            openModal('Novo Produto', `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    ${!hasCategories ? `
+                        <div class="sm:col-span-2 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center justify-between gap-2">
+                            <span><i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1"></i>Nenhuma categoria cadastrada. Crie uma categoria antes de salvar o produto.</span>
+                            <button type="button" onclick="openCategoryModal()" class="px-2.5 py-1 rounded-lg bg-amber-500 text-black font-black text-[11px] shrink-0">+ Categoria</button>
+                        </div>
+                    ` : ''}
                     <div class="sm:col-span-2">
-                        <label class="text-xs font-bold uppercase text-slate-500">Nome do Produto *</label>
-                        <input id="pr-name" value="${escapeHtml(p?.name || '')}" placeholder="Ex.: Cerveja Pilsen 350ml" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        <label class="text-xs font-bold uppercase text-slate-500">1. Nome do produto *</label>
+                        <input id="pr-name" placeholder="Ex.: Cerveja Teste 350ml" class="w-full px-3 py-2 rounded-xl border text-sm">
                     </div>
                     <div>
-                        <label class="text-xs font-bold uppercase text-slate-500">Código Interno *</label>
-                        <input id="pr-code" value="${escapeHtml(p?.code || '')}" placeholder="Ex.: CRV-350" class="w-full px-3 py-2 rounded-xl border text-sm font-mono">
+                        <label class="text-xs font-bold uppercase text-slate-500">2. Código (opcional)</label>
+                        <input id="pr-code" placeholder="Gerado automaticamente se vazio" class="w-full px-3 py-2 rounded-xl border text-sm font-mono">
                     </div>
                     <div>
-                        <label class="text-xs font-bold uppercase text-slate-500">Código de Barras</label>
-                        <input id="pr-barcode" value="${escapeHtml(p?.barcode || '')}" placeholder="Opcional" class="w-full px-3 py-2 rounded-xl border text-sm font-mono">
+                        <label class="text-xs font-bold uppercase text-slate-500">3. Categoria *</label>
+                        <select id="pr-category" class="w-full px-3 py-2 rounded-xl border text-sm font-semibold">${catOptions}</select>
                     </div>
                     <div>
-                        <label class="text-xs font-bold uppercase text-slate-500">Categoria</label>
-                        <select id="pr-category" class="w-full px-3 py-2 rounded-xl border text-sm">${catOptions}</select>
+                        <label class="text-xs font-bold uppercase text-slate-500">4. Unidade-base *</label>
+                        <input id="pr-base-unit" value="Un" placeholder="Ex.: Un, Cx, Fardo, Kg, L" class="w-full px-3 py-2 rounded-xl border text-sm">
                     </div>
                     <div>
-                        <label class="text-xs font-bold uppercase text-slate-500">Unidade-base *</label>
-                        <input id="pr-base-unit" value="${escapeHtml(p?.base_unit || 'Un')}" placeholder="Ex.: Un, Lata, Garrafa" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        <label class="text-xs font-bold uppercase text-slate-500">5. Estoque inicial (em unidades-base) *</label>
+                        <input id="pr-initial-stock" type="number" min="0" step="1" value="0" placeholder="0" class="w-full px-3 py-2 rounded-xl border text-sm">
                     </div>
                     <div>
-                        <label class="text-xs font-bold uppercase text-slate-500">Localização no Galpão</label>
-                        <input id="pr-location" value="${escapeHtml(p?.location || '-')}" placeholder="Ex.: Rua A - Nível 1" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        <label class="text-xs font-bold uppercase text-slate-500">6. Embalagem de venda *</label>
+                        <input id="pr-unit-name" placeholder="Ex.: Caixa c/12, Fardo c/6, Unidade" class="w-full px-3 py-2 rounded-xl border text-sm" oninput="if(this.value.trim().toLowerCase()==='unidade'){document.getElementById('pr-factor').value='1';}">
                     </div>
                     <div>
-                        <label class="text-xs font-bold uppercase text-slate-500">Estoque Mínimo</label>
-                        <input id="pr-min-stock" type="number" min="0" value="${Number(p?.min_stock ?? 0)}" class="w-full px-3 py-2 rounded-xl border text-sm">
+                        <label class="text-xs font-bold uppercase text-slate-500">7. Fator de conversão *</label>
+                        <input id="pr-factor" type="number" min="1" step="1" value="1" placeholder="Ex.: 12" class="w-full px-3 py-2 rounded-xl border text-sm">
                     </div>
-                    <div class="flex items-center gap-2 pt-2">
-                        <input id="pr-returnable" type="checkbox" ${p?.returnable ? 'checked' : ''} class="w-4 h-4">
-                        <label for="pr-returnable" class="text-xs font-bold text-slate-700">Embalagem Retornável</label>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">8. Tabela de preço *</label>
+                        <select id="pr-price-table" class="w-full px-3 py-2 rounded-xl border text-sm font-semibold">
+                            <option value="Atacado" selected>Atacado</option>
+                            <option value="Varejo">Varejo</option>
+                        </select>
                     </div>
-                    <div class="flex items-center gap-2 pt-2">
-                        <input id="pr-active" type="checkbox" ${(p ? p.active : true) ? 'checked' : ''} class="w-4 h-4">
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">9. Preço da embalagem (R$) *</label>
+                        <input id="pr-price" type="text" inputmode="decimal" placeholder="Ex.: 36,00" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-slate-500">10. Localização no galpão</label>
+                        <input id="pr-location" value="-" placeholder="Ex.: Rua A - Nível 1" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <div class="flex items-center gap-2 pt-5">
+                        <input id="pr-active" type="checkbox" checked class="w-4 h-4">
                         <label for="pr-active" class="text-xs font-bold text-slate-700">Produto Ativo</label>
                     </div>
                     <p id="pr-error" class="sm:col-span-2 text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 hidden"></p>
                 </div>
             `, `
                 <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Cancelar</button>
-                <button onclick="saveProduct(${p ? `'${escapeHtml(p.id)}'` : 'null'})" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Salvar Produto</button>
+                <button id="pr-submit-btn" onclick="saveProduct(null)" class="px-4 py-2 rounded-lg bg-brand-yellow text-black text-sm font-black">Salvar Produto</button>
             `, 'max-w-lg');
         }
 
         async function saveProduct(productId) {
-            const name = (document.getElementById('pr-name')?.value || '').trim();
-            const code = (document.getElementById('pr-code')?.value || '').trim();
-            const barcode = (document.getElementById('pr-barcode')?.value || '').trim() || null;
-            const category_id = (document.getElementById('pr-category')?.value || '').trim() || null;
-            const base_unit = (document.getElementById('pr-base-unit')?.value || 'Un').trim();
-            const location = (document.getElementById('pr-location')?.value || '-').trim();
-            const min_stock = Math.max(0, parseInt(document.getElementById('pr-min-stock')?.value, 10) || 0);
-            const returnable = !!document.getElementById('pr-returnable')?.checked;
-            const active = !!document.getElementById('pr-active')?.checked;
             const errEl = document.getElementById('pr-error');
+            const showFormErr = (msg) => {
+                if (errEl) {
+                    errEl.textContent = msg;
+                    errEl.classList.remove('hidden');
+                } else {
+                    showToast(msg, 'error');
+                }
+            };
+            if (errEl) errEl.classList.add('hidden');
 
-            if (!name || !code || !base_unit) {
-                if (errEl) { errEl.textContent = 'Preencha nome, código interno e unidade-base.'; errEl.classList.remove('hidden'); }
+            const name = (document.getElementById('pr-name')?.value || '').trim();
+            const rawCode = (document.getElementById('pr-code')?.value || '').trim();
+            const category_id = (document.getElementById('pr-category')?.value || '').trim() || null;
+            const base_unit = (document.getElementById('pr-base-unit')?.value || '').trim();
+            const location = (document.getElementById('pr-location')?.value || '-').trim() || '-';
+            const active = !!document.getElementById('pr-active')?.checked;
+
+            // Fluxo de edição (inalterado)
+            if (productId) {
+                const barcode = (document.getElementById('pr-barcode')?.value || '').trim() || null;
+                const min_stock = Math.max(0, parseInt(document.getElementById('pr-min-stock')?.value, 10) || 0);
+                const returnable = !!document.getElementById('pr-returnable')?.checked;
+                if (!name || !rawCode || !base_unit) {
+                    showFormErr('Preencha nome, código interno e unidade-base.');
+                    return;
+                }
+                const { error } = await supabaseClient
+                    .from('products')
+                    .update({ name, code: rawCode, barcode, category_id, base_unit, location, min_stock, returnable, active })
+                    .eq('id', productId);
+                if (error) { showFormErr(error.message); return; }
+                showToast('Produto atualizado!');
+                closeModal();
+                loadCatalogFromServer();
                 return;
             }
 
-            const payload = { name, code, barcode, category_id, base_unit, location, min_stock, returnable, active };
-            const res = productId
-                ? await supabaseClient.from('products').update(payload).eq('id', productId)
-                : await supabaseClient.from('products').insert({ ...payload, stock_base: 0, reserved_base: 0 });
+            // Fluxo "+ Novo Produto" em uma tela só
+            const rawInitialStock = (document.getElementById('pr-initial-stock')?.value || '').trim();
+            const unit_name = (document.getElementById('pr-unit-name')?.value || '').trim();
+            const rawFactor = (document.getElementById('pr-factor')?.value || '').trim();
+            const price_table = (document.getElementById('pr-price-table')?.value || 'Atacado').trim();
+            const rawPrice = (document.getElementById('pr-price')?.value || '').trim().replace(',', '.');
 
-            if (res.error) {
-                if (errEl) { errEl.textContent = res.error.message; errEl.classList.remove('hidden'); }
+            // Validações antes de chamar o servidor
+            if (!name) {
+                showFormErr('Informe o nome do produto.');
+                return;
+            }
+            if (!category_id) {
+                showFormErr('Selecione uma categoria. Se não houver nenhuma, crie a categoria antes.');
+                return;
+            }
+            if (!base_unit) {
+                showFormErr('Informe a unidade-base (Un, Cx, Fardo, Kg, L etc.).');
+                return;
+            }
+            if (rawInitialStock === '' || !/^\d+$/.test(rawInitialStock)) {
+                showFormErr('Estoque inicial deve ser um número inteiro maior ou igual a 0.');
+                return;
+            }
+            const initialStock = Number(rawInitialStock);
+            if (!Number.isInteger(initialStock) || initialStock < 0) {
+                showFormErr('Estoque inicial deve ser um número inteiro maior ou igual a 0.');
+                return;
+            }
+            if (!unit_name) {
+                showFormErr('Informe a embalagem de venda (ex.: Caixa c/12, Unidade).');
+                return;
+            }
+            if (rawFactor === '' || !/^\d+$/.test(rawFactor) || Number(rawFactor) < 1) {
+                showFormErr('Fator de conversão deve ser um número inteiro maior ou igual a 1.');
+                return;
+            }
+            const factor = Number(rawFactor);
+            const price = Number(rawPrice);
+            if (rawPrice === '' || !Number.isFinite(price) || price <= 0) {
+                showFormErr('Preço da embalagem deve ser maior que zero (aceita vírgula decimal, ex.: 36,00).');
                 return;
             }
 
-            showToast(productId ? 'Produto atualizado!' : 'Produto criado com estoque zero!');
+            const code = rawCode || `PRD-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+            const btn = document.getElementById('pr-submit-btn');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Salvando...';
+            }
+
+            // a) Cria o produto com estoque físico e reservado zerados
+            const { data: createdProduct, error: prodErr } = await supabaseClient
+                .from('products')
+                .insert({
+                    name,
+                    code,
+                    category_id,
+                    base_unit,
+                    location,
+                    active,
+                    stock_base: 0,
+                    reserved_base: 0
+                })
+                .select('id, name')
+                .single();
+
+            if (prodErr || !createdProduct) {
+                if (btn) { btn.disabled = false; btn.innerHTML = 'Salvar Produto'; }
+                showFormErr('Erro ao criar produto: ' + (prodErr?.message || 'resposta vazia do servidor.'));
+                return;
+            }
+
+            // b) Grava a embalagem/preço em product_prices
+            const { error: priceErr } = await supabaseClient
+                .from('product_prices')
+                .insert({
+                    product_id: createdProduct.id,
+                    price_table,
+                    unit_name,
+                    factor,
+                    price
+                });
+
+            if (priceErr) {
+                await loadCatalogFromServer();
+                if (btn) { btn.disabled = false; btn.innerHTML = 'Salvar Produto'; }
+                showFormErr(`Produto "${createdProduct.name}" criado, mas o preço não salvou: ${priceErr.message}. Complete pelo botão Preços${initialStock > 0 ? ' e lance o estoque inicial pelo botão Estoque' : ''}.`);
+                return;
+            }
+
+            // c) Se estoque inicial > 0, dá entrada pela RPC adjust_product_stock
+            if (initialStock > 0) {
+                const { error: stockErr } = await supabaseClient.rpc('adjust_product_stock', {
+                    p_product_id: createdProduct.id,
+                    p_delta_base: initialStock,
+                    p_movement_type: 'ENTRADA',
+                    p_reason: 'Estoque inicial do cadastro'
+                });
+
+                if (stockErr) {
+                    await loadCatalogFromServer();
+                    if (btn) { btn.disabled = false; btn.innerHTML = 'Salvar Produto'; }
+                    showFormErr(`Produto "${createdProduct.name}" e preço salvos, mas o estoque inicial não foi lançado: ${stockErr.message}. Complete pelo botão Estoque.`);
+                    return;
+                }
+            }
+
+            // d) Recarrega a lista e confirma
+            showToast(
+                initialStock > 0
+                    ? `Produto "${createdProduct.name}" cadastrado com preço e estoque inicial de ${initialStock} ${base_unit}!`
+                    : `Produto "${createdProduct.name}" cadastrado com preço (estoque inicial 0)!`
+            );
             closeModal();
-            loadCatalogFromServer();
+            await loadCatalogFromServer();
         }
 
         function openProductPricesModal(productId) {
